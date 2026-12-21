@@ -1,0 +1,45 @@
+spring:
+  application:
+    name: parking-lot-backend
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://localhost:3308/parking_lot?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    username: root
+    password: 123456
+  sql:
+    init:
+      mode: never
+      schema-locations: classpath:db/schema.sql
+      data-locations: classpath:db/data.sql
+      encoding: UTF-8
+
+mybatis:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  # 本项目 Mapper 全部使用注解（@Select/@Insert...），无需 XML，故不配置 mapper-locations
+
+server:
+  port: 8080
+  servlet:
+    context-path: /
+
+# JWT 配置
+jwt:
+  # 生产环境请务必替换为足够长的随机密钥（至少 32 字节）
+  secret: parking-lot-backend-secret-key-2026-please-change-me
+  # 过期时间（毫秒），默认 24 小时
+  expiration: 86400000
+  header: Authorization
+  prefix: "Bearer "
+
+# 自定义业务配置
+app:
+  # 登录失败锁定：连续失败次数阈值与锁定时长（分钟）
+  login:
+    fail-limit: 5
+    lock-minutes: 30
+
+logging:
+  level:
+    com.backend.backend_system: debug
