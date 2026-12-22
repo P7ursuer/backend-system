@@ -20,7 +20,8 @@ mybatis:
   # 本项目 Mapper 全部使用注解（@Select/@Insert...），无需 XML，故不配置 mapper-locations
 
 server:
-  port: 8080
+  # 端口唯一来源：默认 8080，可用环境变量 SERVER_PORT 覆盖（前端/App 默认地址与之保持一致）
+  port: ${SERVER_PORT:8080}
   servlet:
     context-path: /
 
