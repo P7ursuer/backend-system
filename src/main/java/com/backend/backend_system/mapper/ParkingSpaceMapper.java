@@ -34,6 +34,15 @@ public interface ParkingSpaceMapper {
     @Select("SELECT * FROM parking_space WHERE id = #{id}")
     ParkingSpace findById(Long id);
 
+    @Select("SELECT * FROM parking_space WHERE lot_id = #{lotId} ORDER BY id")
+    List<ParkingSpace> selectByLotId(Long lotId);
+
+    @Select("SELECT * FROM parking_space WHERE area_id = #{areaId} AND space_no = #{spaceNo}")
+    ParkingSpace selectByAreaAndNo(@Param("areaId") Long areaId, @Param("spaceNo") String spaceNo);
+
+    @Select("SELECT space_no FROM parking_space WHERE area_id = #{areaId}")
+    List<String> selectNosByArea(Long areaId);
+
     @Insert("INSERT INTO parking_space (lot_id, area_id, space_no, space_type, status, x_coordinate, y_coordinate, " +
             "sensor_id, camera_id, occupied_plate, remark) VALUES (#{lotId}, #{areaId}, #{spaceNo}, #{spaceType}, " +
             "#{status}, #{xCoordinate}, #{yCoordinate}, #{sensorId}, #{cameraId}, #{occupiedPlate}, #{remark})")
@@ -56,6 +65,9 @@ public interface ParkingSpaceMapper {
 
     @Select("SELECT COUNT(*) FROM parking_space WHERE lot_id = #{lotId}")
     long countByLot(Long lotId);
+
+    @Select("SELECT COUNT(*) FROM parking_space WHERE area_id = #{areaId}")
+    long countByArea(Long areaId);
 
     @Select("SELECT COUNT(*) FROM parking_space WHERE lot_id = #{lotId} AND status = 'FREE'")
     long countFreeByLot(Long lotId);

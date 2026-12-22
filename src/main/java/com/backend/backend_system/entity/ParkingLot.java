@@ -9,6 +9,9 @@ import java.math.BigDecimal;
 @EqualsAndHashCode(callSuper = true)
 public class ParkingLot extends BaseEntity {
 
+    /** 车场编码：移动端/设备对接使用，如 gaoke */
+    private String lotCode;
+
     private String lotName;
     private String address;
     private BigDecimal longitude;

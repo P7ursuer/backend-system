@@ -3,14 +3,18 @@ package com.backend.backend_system.service;
 import com.backend.backend_system.common.PageQuery;
 import com.backend.backend_system.common.exception.BusinessException;
 import com.backend.backend_system.common.result.PageResult;
+import com.backend.backend_system.dto.SpaceBatchRequest;
 import com.backend.backend_system.entity.ParkingSpace;
 import com.backend.backend_system.mapper.ParkingSpaceMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -29,6 +33,52 @@ public class ParkingSpaceService {
 
     public void create(ParkingSpace space) {
         spaceMapper.insert(space);
+    }
+
+    /**
+     * 按「排前缀 + 每排数量」批量生成车位，编号自动补两位（A01…），已存在的编号自动跳过
+     *
+     * @return 实际新增的车位数
+     */
+    public int batchCreate(SpaceBatchRequest request) {
+        if (request.getLotId() == null || request.getAreaId() == null) {
+            throw new BusinessException("请选择停车场和区域");
+        }
+        List<String> rows = request.getRows() == null ? List.of() : request.getRows().stream()
+                .filter(StringUtils::hasText)
+                .map(String::trim)
+                .toList();
+        if (rows.isEmpty()) {
+            throw new BusinessException("请至少选择一个车位排前缀");
+        }
+        int start = request.getStart() == null || request.getStart() < 1 ? 1 : request.getStart();
+        int count = request.getCount() == null ? 0 : request.getCount();
+        if (count < 1) {
+            throw new BusinessException("每排数量至少为 1");
+        }
+        if (rows.size() * count > 500) {
+            throw new BusinessException("一次最多生成 500 个车位，请分批操作");
+        }
+
+        Set<String> existing = new HashSet<>(spaceMapper.selectNosByArea(request.getAreaId()));
+        int inserted = 0;
+        for (String row : rows) {
+            for (int i = start; i < start + count; i++) {
+                String spaceNo = row + String.format("%02d", i);
+                if (!existing.add(spaceNo)) {
+                    continue;
+                }
+                ParkingSpace space = new ParkingSpace();
+                space.setLotId(request.getLotId());
+                space.setAreaId(request.getAreaId());
+                space.setSpaceNo(spaceNo);
+                space.setSpaceType(StringUtils.hasText(request.getSpaceType()) ? request.getSpaceType() : "STANDARD");
+                space.setStatus(StringUtils.hasText(request.getStatus()) ? request.getStatus() : "FREE");
+                spaceMapper.insert(space);
+                inserted++;
+            }
+        }
+        return inserted;
     }
 
     public void update(ParkingSpace space) {

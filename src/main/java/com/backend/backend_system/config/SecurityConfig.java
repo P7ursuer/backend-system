@@ -51,8 +51,8 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        // 登录接口与开放接口免鉴权
-                        .requestMatchers("/api/auth/login", "/api/open/**", "/error").permitAll()
+                        // 登录接口、开放接口与移动端接口免 Spring Security 鉴权（移动端使用自有 Token 校验）
+                        .requestMatchers("/api/auth/login", "/api/open/**", "/api/app/**", "/error").permitAll()
                         // 其余所有业务接口必须携带 JWT
                         .requestMatchers("/api/**").authenticated()
                         // 静态前端资源（index.html、assets 等）放行

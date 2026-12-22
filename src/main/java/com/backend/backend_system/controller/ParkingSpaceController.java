@@ -3,6 +3,7 @@ package com.backend.backend_system.controller;
 import com.backend.backend_system.common.PageQuery;
 import com.backend.backend_system.common.result.PageResult;
 import com.backend.backend_system.common.result.Result;
+import com.backend.backend_system.dto.SpaceBatchRequest;
 import com.backend.backend_system.entity.ParkingSpace;
 import com.backend.backend_system.service.ParkingSpaceService;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +40,12 @@ public class ParkingSpaceController {
     public Result<Void> create(@RequestBody ParkingSpace space) {
         spaceService.create(space);
         return Result.ok();
+    }
+
+    @PostMapping("/batch")
+    @PreAuthorize("hasAuthority('space:add')")
+    public Result<Integer> batchCreate(@RequestBody SpaceBatchRequest request) {
+        return Result.ok(spaceService.batchCreate(request));
     }
 
     @PutMapping

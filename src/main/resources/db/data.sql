@@ -180,8 +180,8 @@ INSERT INTO sys_dict_data (id, dict_type, dict_label, dict_value, sort, status) 
 (91, 'list_type', '黑名单', 'BLACK', 2, 0);
 
 -- ---------- 示例业务数据 ----------
-INSERT INTO parking_lot (id, lot_name, address, longitude, latitude, business_hours, total_spaces, contact_phone, status, remark) VALUES
-(1, '智慧停车·中心广场停车场', '中心广场B2层', 121.473701, 31.230416, '00:00-24:00', 5, '021-88886666', 0, '示例车场');
+INSERT INTO parking_lot (id, lot_code, lot_name, address, longitude, latitude, business_hours, total_spaces, contact_phone, status, remark) VALUES
+(1, 'zhongxin', '智慧停车·中心广场停车场', '中心广场B2层', 121.473701, 31.230416, '00:00-24:00', 5, '021-88886666', 0, '示例车场');
 
 INSERT INTO parking_area (id, lot_id, area_name, area_code, floor_no, sort) VALUES
 (1, 1, 'A区', 'A', 'B1', 1),
