@@ -48,6 +48,7 @@
       <div class="table-toolbar">
         <span class="page-title">车位管理</span>
         <el-button v-perm="'space:add'" type="primary" @click="openCreate">新增车位</el-button>
+        <el-button v-perm="'space:add'" plain @click="openBatch">批量生成</el-button>
       </div>
 
       <el-table v-loading="loading" :data="list" border stripe>
@@ -157,6 +158,48 @@
         <el-button type="primary" :loading="dialog.saving" @click="submit">保存</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="batchDialog.visible" title="批量生成车位" width="520px" destroy-on-close>
+      <el-form ref="batchRef" :model="batchForm" :rules="batchRules" label-width="100px">
+        <el-form-item label="所属停车场" prop="lotId">
+          <el-select v-model="batchForm.lotId" placeholder="选择停车场" style="width: 100%" @change="loadBatchAreas">
+            <el-option v-for="lot in lots" :key="lot.id" :label="lot.lotName" :value="lot.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="所属区域" prop="areaId">
+          <el-select v-model="batchForm.areaId" placeholder="选择区域" style="width: 100%">
+            <el-option v-for="area in batchAreas" :key="area.id" :label="area.areaName" :value="area.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="车位排" prop="rows">
+          <el-checkbox-group v-model="batchForm.rows">
+            <el-checkbox v-for="row in rowOptions" :key="row" :value="row">{{ row }} 排</el-checkbox>
+          </el-checkbox-group>
+        </el-form-item>
+        <el-form-item label="每排数量">
+          <el-input-number v-model="batchForm.count" :min="1" :max="99" />
+          <span class="text-muted" style="margin-left: 8px">需与 App 地图每排车位数一致</span>
+        </el-form-item>
+        <el-form-item label="起始编号">
+          <el-input-number v-model="batchForm.start" :min="1" :max="99" />
+          <span class="text-muted" style="margin-left: 8px">自动补两位，如 A01</span>
+        </el-form-item>
+        <el-form-item label="车位类型">
+          <el-select v-model="batchForm.spaceType" style="width: 100%">
+            <el-option v-for="item in typeOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="初始状态">
+          <el-select v-model="batchForm.status" style="width: 100%">
+            <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="batchDialog.visible = false">取消</el-button>
+        <el-button type="primary" :loading="batchDialog.saving" @click="submitBatch">生成</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -167,6 +210,7 @@ import { useTable } from '@/composables/useTable'
 import { useLotOptions } from '@/composables/useLotOptions'
 import {
   areaByLot,
+  spaceBatchCreate,
   spaceCreate,
   spaceDelete,
   spaceList,
@@ -194,6 +238,18 @@ const statusOptions = computed(() => options('space_status'))
 const formRef = ref()
 const dialog = reactive({ visible: false, mode: 'create', title: '新增车位', saving: false })
 const form = reactive({})
+
+const rowOptions = ['A', 'B', 'C', 'D']
+const batchRef = ref()
+const batchAreas = ref([])
+const batchDialog = reactive({ visible: false, saving: false })
+const batchForm = reactive({})
+
+const batchRules = {
+  lotId: [{ required: true, message: '请选择停车场', trigger: 'change' }],
+  areaId: [{ required: true, message: '请选择区域', trigger: 'change' }],
+  rows: [{ type: 'array', required: true, message: '请至少选择一个车位排', trigger: 'change' }]
+}
 
 const rules = {
   lotId: [{ required: true, message: '请选择停车场', trigger: 'change' }],
@@ -264,6 +320,41 @@ async function openEdit(row) {
   dialog.title = '编辑车位'
   dialog.visible = true
   loadFormAreas()
+}
+
+function openBatch() {
+  Object.assign(batchForm, {
+    lotId: query.lotId || '',
+    areaId: null,
+    rows: [...rowOptions],
+    count: 15,
+    start: 1,
+    spaceType: 'STANDARD',
+    status: 'FREE'
+  })
+  batchAreas.value = []
+  batchDialog.visible = true
+  loadBatchAreas()
+}
+
+async function loadBatchAreas() {
+  batchForm.areaId = null
+  batchAreas.value = batchForm.lotId ? (await areaByLot(batchForm.lotId)) || [] : []
+}
+
+async function submitBatch() {
+  const valid = await batchRef.value.validate().catch(() => false)
+  if (!valid) return
+  batchDialog.saving = true
+  try {
+    const created = await spaceBatchCreate({ ...batchForm })
+    ElMessage.success(`已生成 ${created} 个车位，重复编号已自动跳过`)
+    batchDialog.visible = false
+    load()
+    loadStats()
+  } finally {
+    batchDialog.saving = false
+  }
 }
 
 async function submit() {

@@ -25,6 +25,12 @@
       <el-table v-loading="loading" :data="list" border stripe>
         <el-table-column prop="id" label="ID" width="70" />
         <el-table-column prop="lotName" label="停车场名称" min-width="200" />
+        <el-table-column prop="lotCode" label="车场编码" width="120">
+          <template #default="{ row }">
+            <span v-if="row.lotCode">{{ row.lotCode }}</span>
+            <span v-else class="text-muted">未配置</span>
+          </template>
+        </el-table-column>
         <el-table-column prop="address" label="地址" min-width="180" show-overflow-tooltip />
         <el-table-column prop="businessHours" label="营业时间" width="130" />
         <el-table-column prop="totalSpaces" label="总车位" width="90" />
@@ -61,6 +67,10 @@
       <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
         <el-form-item label="停车场名称" prop="lotName">
           <el-input v-model="form.lotName" placeholder="如：中心广场停车场" />
+        </el-form-item>
+        <el-form-item label="车场编码" prop="lotCode">
+          <el-input v-model="form.lotCode" placeholder="如：gaoke（移动端/设备对接用）" />
+          <div class="text-muted">留空则该车场不会下发到 App；需与 App 内置车场 id 一致，字母数字，≤32 位</div>
         </el-form-item>
         <el-form-item label="地址">
           <el-input v-model="form.address" placeholder="详细地址" />
@@ -114,12 +124,20 @@ const dialog = reactive({ visible: false, mode: 'create', title: '新增停车�
 const form = reactive({})
 
 const rules = {
-  lotName: [{ required: true, message: '请输入停车场名称', trigger: 'blur' }]
+  lotName: [{ required: true, message: '请输入停车场名称', trigger: 'blur' }],
+  lotCode: [
+    {
+      pattern: /^[A-Za-z0-9_-]{0,32}$/,
+      message: '车场编码仅支持字母、数字、下划线和中划线，最长 32 位',
+      trigger: 'blur'
+    }
+  ]
 }
 
 function emptyForm() {
   return {
     id: null,
+    lotCode: '',
     lotName: '',
     address: '',
     businessHours: '',

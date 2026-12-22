@@ -19,6 +19,7 @@ export const areaDelete = (id) => request.delete(`/api/area/${id}`)
 export const spaceList = (params) => request.get('/api/space/list', { params })
 export const spaceGet = (id) => request.get(`/api/space/${id}`)
 export const spaceCreate = (data) => request.post('/api/space', data)
+export const spaceBatchCreate = (data) => request.post('/api/space/batch', data)
 export const spaceUpdate = (data) => request.put('/api/space', data)
 export const spaceDelete = (id) => request.delete(`/api/space/${id}`)
 export const spaceUpdateStatus = (id, status) =>
