@@ -4,7 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 
 /**
- * 移动端：短信验证码响应（演示环境直接下发固定验证码）
+ * 移动端：短信验证码响应（沙箱通道可返回提示码，生产通道返回空）
  */
 @Data
 @AllArgsConstructor
