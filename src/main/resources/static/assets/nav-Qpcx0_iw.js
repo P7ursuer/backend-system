@@ -1,1 +1,0 @@
-import{s as n}from"./index-DuIJozMf.js";const v=a=>n.get(`/api/nav/available/${a}`),i=()=>n.get("/api/nav/available/all"),l=a=>n.get("/api/nav/findCar",{params:{plateNo:a}}),t=(a,e)=>n.get("/api/nav/recommend",{params:{lotId:a,spaceType:e}});export{i as a,l as b,t as c,v as n};
