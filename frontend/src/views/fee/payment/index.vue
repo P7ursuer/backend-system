@@ -18,7 +18,7 @@
     <div class="table-card">
       <div class="table-toolbar">
         <span class="page-title">支付流水</span>
-        <el-button v-perm="'payment:callback'" type="primary" @click="openCallback">模拟支付回调</el-button>
+        <el-button v-perm="'payment:callback'" type="primary" @click="openCallback">支付回调联调</el-button>
       </div>
 
       <el-table v-loading="loading" :data="list" border stripe>
@@ -56,7 +56,7 @@
       </div>
     </div>
 
-    <el-dialog v-model="dialog.visible" title="模拟支付回调" width="500px" destroy-on-close>
+    <el-dialog v-model="dialog.visible" title="支付回调联调" width="500px" destroy-on-close>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="110px">
         <el-form-item label="订单号" prop="orderNo">
           <el-input v-model="form.orderNo" placeholder="parking_order.order_no" />
