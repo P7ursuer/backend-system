@@ -1,5 +1,6 @@
 package com.backend.backend_system.mapper;
 
+import com.backend.backend_system.dto.AdminReservationDto;
 import com.backend.backend_system.entity.SpaceReservation;
 import org.apache.ibatis.annotations.*;
 
@@ -37,4 +38,30 @@ public interface SpaceReservationMapper {
 
     @Update("UPDATE space_reservation SET status = 'EXPIRED' WHERE status = 'ACTIVE' AND expires_at <= NOW()")
     int expireActive();
+
+    @Select("SELECT * FROM space_reservation WHERE status = 'ACTIVE' AND expires_at <= NOW()")
+    List<SpaceReservation> selectExpiredActive();
+
+    @Select("<script>" +
+            "SELECT r.id, r.user_id AS userId, u.phone AS phone, u.nickname AS nickname, " +
+            "r.lot_id AS lotId, r.lot_name AS lotName, r.area_id AS areaId, r.floor_name AS floorName, " +
+            "r.space_id AS spaceId, r.space_no AS spaceNo, r.status AS status, " +
+            "r.created_at AS createdAt, r.expires_at AS expiresAt, r.arrived_at AS arrivedAt " +
+            "FROM space_reservation r LEFT JOIN app_user u ON r.user_id = u.id WHERE 1 = 1" +
+            "<if test='status != null and status != \"\"'> AND r.status = #{status}</if>" +
+            "<if test='lotId != null'> AND r.lot_id = #{lotId}</if>" +
+            "<if test='phone != null and phone != \"\"'> AND u.phone LIKE CONCAT('%', #{phone}, '%')</if>" +
+            " ORDER BY r.created_at DESC LIMIT #{offset}, #{limit}" +
+            "</script>")
+    List<AdminReservationDto> selectAdminPage(@Param("status") String status, @Param("lotId") Long lotId,
+                                              @Param("phone") String phone,
+                                              @Param("offset") int offset, @Param("limit") int limit);
+
+    @Select("<script>" +
+            "SELECT COUNT(*) FROM space_reservation r LEFT JOIN app_user u ON r.user_id = u.id WHERE 1 = 1" +
+            "<if test='status != null and status != \"\"'> AND r.status = #{status}</if>" +
+            "<if test='lotId != null'> AND r.lot_id = #{lotId}</if>" +
+            "<if test='phone != null and phone != \"\"'> AND u.phone LIKE CONCAT('%', #{phone}, '%')</if>" +
+            "</script>")
+    long countAdmin(@Param("status") String status, @Param("lotId") Long lotId, @Param("phone") String phone);
 }

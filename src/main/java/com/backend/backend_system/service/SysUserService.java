@@ -42,7 +42,8 @@ public class SysUserService {
             throw new BusinessException("账号已存在");
         }
         if (user.getPassword() == null || user.getPassword().isBlank()) {
-            user.setPassword("123456");
+            // 初始密码由管理员首次登录后立即修改，不再使用弱口令
+            user.setPassword("Parking@2026");
         }
         user.setPassword(passwordEncoder.encode(user.getPassword()));
         user.setCreateBy(SecurityUtils.getUsername());
