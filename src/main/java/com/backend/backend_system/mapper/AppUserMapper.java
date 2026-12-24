@@ -11,6 +11,9 @@ public interface AppUserMapper {
     @Select("SELECT * FROM app_user WHERE phone = #{phone}")
     AppUser findByPhone(String phone);
 
+    @Select("SELECT * FROM app_user WHERE username = #{username}")
+    AppUser findByUsername(String username);
+
     @Select("SELECT * FROM app_user WHERE id = #{id}")
     AppUser findById(Long id);
 
@@ -33,8 +36,8 @@ public interface AppUserMapper {
             "</script>")
     long count(@Param("phone") String phone, @Param("status") Integer status);
 
-    @Insert("INSERT INTO app_user (phone, nickname, login_method, status, last_login_time) " +
-            "VALUES (#{phone}, #{nickname}, #{loginMethod}, #{status}, #{lastLoginTime})")
+    @Insert("INSERT INTO app_user (username, password, phone, nickname, login_method, status, last_login_time) " +
+            "VALUES (#{username}, #{password}, #{phone}, #{nickname}, #{loginMethod}, #{status}, #{lastLoginTime})")
     @Options(useGeneratedKeys = true, keyProperty = "id")
     int insert(AppUser user);
 

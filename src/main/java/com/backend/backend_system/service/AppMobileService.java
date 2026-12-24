@@ -8,6 +8,7 @@ import com.backend.backend_system.mapper.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -31,6 +32,12 @@ public class AppMobileService {
 
     private static final int RESERVATION_HISTORY_LIMIT = 100;
 
+    /** 账号：4-20 位，字母开头，可含数字与下划线 */
+    private static final String USERNAME_PATTERN = "^[A-Za-z][A-Za-z0-9_]{3,19}$";
+
+    /** 密码：8-16 位，至少同时包含字母与数字 */
+    private static final String PASSWORD_PATTERN = "^(?=.*[A-Za-z])(?=.*\\d).{8,16}$";
+
     /** 预约保留时长（分钟），由 app.reservation.hold-minutes 配置 */
     @Value("${app.reservation.hold-minutes:30}")
     private int reservationHoldMinutes;
@@ -43,6 +50,8 @@ public class AppMobileService {
     private final ParkingSpaceMapper spaceMapper;
     private final SmsCodeService smsCodeService;
     private final ReservationReleaseService releaseService;
+    private final PasswordEncoder passwordEncoder;
+    private final CaptchaService captchaService;
 
     // ---------------------------------------------------------------- 登录鉴权
 
@@ -74,16 +83,60 @@ public class AppMobileService {
             }
         }
         appUserMapper.touchLogin(user.getId());
+        return new AppLoginResponse(createSession(user), toUserDto(user, System.currentTimeMillis()));
+    }
 
-        String token = UUID.randomUUID().toString().replace("-", "");
-        AppSession session = new AppSession();
-        session.setToken(token);
-        session.setUserId(user.getId());
-        session.setExpiresAt(LocalDateTime.now().plusHours(SESSION_TTL_HOURS));
-        appSessionMapper.deleteExpired();
-        appSessionMapper.insert(session);
+    /** 图形验证码：注册前获取，一次性校验 */
+    public AppCaptchaResponse issueCaptcha() {
+        return captchaService.issue();
+    }
 
-        return new AppLoginResponse(token, toUserDto(user, System.currentTimeMillis()));
+    /** 账号密码注册，成功后直接建立会话并返回令牌 */
+    public AppLoginResponse register(AppRegisterRequest request) {
+        String username = request.getUsername() == null ? "" : request.getUsername().trim();
+        if (!username.matches(USERNAME_PATTERN)) {
+            throw new AppApiException(400, "账号需为 4-20 位，字母开头，可含数字或下划线", "INVALID_USERNAME");
+        }
+        String password = request.getPassword() == null ? "" : request.getPassword();
+        if (!password.matches(PASSWORD_PATTERN)) {
+            throw new AppApiException(400, "密码需为 8-16 位，且同时包含字母和数字", "INVALID_PASSWORD");
+        }
+        if (!Boolean.TRUE.equals(request.getAgreed())) {
+            throw new AppApiException(400, "请先阅读并同意《用户协议》与《隐私政策》", "AGREEMENT_REQUIRED");
+        }
+        captchaService.verify(request.getCaptchaKey(), request.getCaptchaCode());
+
+        if (appUserMapper.findByUsername(username) != null) {
+            throw new AppApiException(409, "该账号已被注册，请更换账号", "USERNAME_EXISTS");
+        }
+        AppUser user = new AppUser();
+        user.setUsername(username);
+        user.setPassword(passwordEncoder.encode(password));
+        user.setNickname(username);
+        user.setLoginMethod("ACCOUNT");
+        user.setStatus(0);
+        try {
+            appUserMapper.insert(user);
+        } catch (DuplicateKeyException e) {
+            throw new AppApiException(409, "该账号已被注册，请更换账号", "USERNAME_EXISTS");
+        }
+        appUserMapper.touchLogin(user.getId());
+        return new AppLoginResponse(createSession(user), toUserDto(user, System.currentTimeMillis()));
+    }
+
+    /** 账号密码登录 */
+    public AppLoginResponse loginWithPassword(AppPasswordLoginRequest request) {
+        String username = request.getUsername() == null ? "" : request.getUsername().trim();
+        String rawPassword = request.getPassword() == null ? "" : request.getPassword();
+        AppUser user = username.isEmpty() ? null : appUserMapper.findByUsername(username);
+        if (user == null || !StringUtils.hasText(user.getPassword())
+                || !passwordEncoder.matches(rawPassword, user.getPassword())) {
+            throw new AppApiException(401, "账号或密码错误", "INVALID_CREDENTIALS",
+                    ResultCode.UNAUTHORIZED.getCode());
+        }
+        requireEnabled(user);
+        appUserMapper.touchLogin(user.getId());
+        return new AppLoginResponse(createSession(user), toUserDto(user, System.currentTimeMillis()));
     }
 
     public void logout(String authorization) {
@@ -300,7 +353,27 @@ public class AppMobileService {
     // ---------------------------------------------------------------- 转换工具
 
     private AppUserDto toUserDto(AppUser user, long loginAt) {
-        return new AppUserDto(user.getPhone(), user.getNickname(), user.getLoginMethod(), loginAt);
+        return new AppUserDto(user.getUsername(), user.getPhone(), user.getNickname(),
+                user.getLoginMethod(), loginAt);
+    }
+
+    /** 创建登录会话，返回 Bearer Token */
+    private String createSession(AppUser user) {
+        String token = UUID.randomUUID().toString().replace("-", "");
+        AppSession session = new AppSession();
+        session.setToken(token);
+        session.setUserId(user.getId());
+        session.setExpiresAt(LocalDateTime.now().plusHours(SESSION_TTL_HOURS));
+        appSessionMapper.deleteExpired();
+        appSessionMapper.insert(session);
+        return token;
+    }
+
+    private void requireEnabled(AppUser user) {
+        if (user.getStatus() != null && user.getStatus() == 1) {
+            throw new AppApiException(403, "账号已被停用，请联系停车场运营方", "USER_DISABLED",
+                    ResultCode.NO_PERMISSION.getCode());
+        }
     }
 
     /** 预约记录转换为 App 使用的编码（lot_code / 楼层编码 / 车位主键） */

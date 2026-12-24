@@ -10,6 +10,7 @@ import lombok.Data;
 @AllArgsConstructor
 public class AppUserDto {
 
+    private String username;
     private String phone;
     private String nickname;
     private String method;

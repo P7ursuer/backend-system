@@ -32,6 +32,24 @@ public class AppMobileController {
         return appMobileService.issueSmsCode(request.getPhone());
     }
 
+    /** 图形验证码：注册时使用 */
+    @GetMapping("/auth/captcha")
+    public AppCaptchaResponse captcha() {
+        return appMobileService.issueCaptcha();
+    }
+
+    /** 账号密码注册（成功后直接返回登录令牌） */
+    @PostMapping("/auth/register")
+    public AppLoginResponse register(@Valid @RequestBody AppRegisterRequest request) {
+        return appMobileService.register(request);
+    }
+
+    /** 账号密码登录 */
+    @PostMapping("/auth/login-password")
+    public AppLoginResponse loginWithPassword(@Valid @RequestBody AppPasswordLoginRequest request) {
+        return appMobileService.loginWithPassword(request);
+    }
+
     @PostMapping("/auth/login")
     public AppLoginResponse login(@Valid @RequestBody AppLoginRequest request) {
         return appMobileService.login(request);
