@@ -56,7 +56,10 @@ service.interceptors.response.use(
         handleUnauthorized(body.message)
         return Promise.reject(new Error(body.message || '未登录'))
       }
-      ElMessage.error(body.message || '请求失败')
+      // silent：轮询类请求失败时不弹全局提示，由页面自行处理
+      if (!response.config.silent) {
+        ElMessage.error(body.message || '请求失败')
+      }
       return Promise.reject(new Error(body.message || '请求失败'))
     }
     return body
@@ -66,6 +69,8 @@ service.interceptors.response.use(
     const data = error.response?.data
     if (status === 401) {
       handleUnauthorized(data?.message)
+    } else if (error.config?.silent) {
+      // 静默请求（如大屏轮询）不打扰用户
     } else if (status === 403) {
       ElMessage.error(data?.message || '没有操作权限')
     } else {

@@ -31,7 +31,8 @@ export const iconMap = {
   ticket: 'Tickets',
   chart: 'DataAnalysis',
   dashboard: 'Odometer',
-  'bar-chart': 'Histogram'
+  'bar-chart': 'Histogram',
+  fullscreen: 'FullScreen'
 }
 
 export function resolveIcon(icon) {
