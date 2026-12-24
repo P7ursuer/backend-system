@@ -499,15 +499,18 @@ CREATE TABLE work_order (
 DROP TABLE IF EXISTS app_user;
 CREATE TABLE app_user (
     id           BIGINT      NOT NULL AUTO_INCREMENT COMMENT '主键',
-    phone        VARCHAR(16) NOT NULL COMMENT '手机号',
+    username     VARCHAR(32) DEFAULT NULL COMMENT '登录账号（账号密码注册）',
+    password     VARCHAR(100) DEFAULT NULL COMMENT '密码（BCrypt 哈希）',
+    phone        VARCHAR(16) DEFAULT NULL COMMENT '手机号（短信登录用户）',
     nickname     VARCHAR(64) DEFAULT NULL COMMENT '昵称',
-    login_method VARCHAR(16) NOT NULL DEFAULT 'PHONE' COMMENT '登录方式 PHONE/WECHAT',
+    login_method VARCHAR(16) NOT NULL DEFAULT 'PHONE' COMMENT '最近登录方式 PHONE/WECHAT/ACCOUNT',
     status       TINYINT     NOT NULL DEFAULT 0 COMMENT '状态 0正常 1停用',
     last_login_time DATETIME DEFAULT NULL COMMENT '最近登录时间',
     create_time  DATETIME    DEFAULT CURRENT_TIMESTAMP,
     update_time  DATETIME    DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
-    UNIQUE KEY uk_phone (phone)
+    UNIQUE KEY uk_phone (phone),
+    UNIQUE KEY uk_username (username)
 ) ENGINE=InnoDB COMMENT='移动端车主账号';
 
 DROP TABLE IF EXISTS app_session;
