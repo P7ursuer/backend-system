@@ -1,0 +1,1 @@
+import{s}from"./index-C43DER8L.js";const o=()=>s.get("/api/dashboard/overview"),d=(a=7)=>s.get("/api/dashboard/income",{params:{days:a}}),c=(a,e=!1)=>s.get("/api/dashboard/screen",{params:{lotId:a},silent:e});export{o as a,c as b,d};
