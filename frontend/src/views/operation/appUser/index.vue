@@ -1,6 +1,7 @@
 <template>
   <div class="page-container">
     <div class="filter-bar">
+      <el-input v-model="query.username" placeholder="账号" clearable style="width: 160px" @keyup.enter="search" />
       <el-input v-model="query.phone" placeholder="手机号" clearable style="width: 180px" @keyup.enter="search" />
       <el-select v-model="query.status" placeholder="状态" clearable style="width: 140px" @change="search">
         <el-option label="正常" :value="0" />
@@ -12,16 +13,26 @@
 
     <div class="table-card">
       <el-table v-loading="loading" :data="rows" border stripe>
-        <el-table-column prop="phone" label="手机号" width="140" />
+        <el-table-column prop="username" label="账号" width="150">
+          <template #default="{ row }">
+            {{ row.username || '—' }}
+          </template>
+        </el-table-column>
+        <el-table-column label="手机号" width="140">
+          <template #default="{ row }">
+            {{ row.phone || '—' }}
+          </template>
+        </el-table-column>
         <el-table-column prop="nickname" label="昵称" min-width="120" />
         <el-table-column label="登录方式" width="110">
           <template #default="{ row }">
-            <el-tag size="small" :type="row.loginMethod === 'WECHAT' ? 'success' : 'info'">
-              {{ row.loginMethod === 'WECHAT' ? '微信' : '手机号' }}
+            <el-tag size="small" :type="loginTagType(row.loginMethod)">
+              {{ loginMethodText(row.loginMethod) }}
             </el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="lastLoginTime" label="最近登录" width="170" />
+        <el-table-column prop="createTime" label="注册时间" width="170" />
         <el-table-column prop="reservationCount" label="累计预约" width="100" />
         <el-table-column label="进行中" width="100">
           <template #default="{ row }">
@@ -74,7 +85,19 @@ import { appUserList, appUserStatus } from '@/api/operation'
 const loading = ref(false)
 const rows = ref([])
 const total = ref(0)
-const query = reactive({ phone: '', status: null, page: 1, pageSize: 20 })
+const query = reactive({ username: '', phone: '', status: null, page: 1, pageSize: 20 })
+
+function loginMethodText(method) {
+  if (method === 'WECHAT') return '微信'
+  if (method === 'ACCOUNT') return '账号密码'
+  return '手机号'
+}
+
+function loginTagType(method) {
+  if (method === 'WECHAT') return 'success'
+  if (method === 'ACCOUNT') return 'primary'
+  return 'info'
+}
 
 async function load() {
   loading.value = true
@@ -93,7 +116,7 @@ function search() {
 }
 
 function reset() {
-  Object.assign(query, { phone: '', status: null, page: 1 })
+  Object.assign(query, { username: '', phone: '', status: null, page: 1 })
   load()
 }
 

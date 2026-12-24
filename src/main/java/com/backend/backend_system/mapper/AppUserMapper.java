@@ -22,19 +22,23 @@ public interface AppUserMapper {
             "(SELECT COUNT(*) FROM space_reservation r WHERE r.user_id = u.id) AS reservationCount, " +
             "(SELECT COUNT(*) FROM space_reservation r WHERE r.user_id = u.id AND r.status = 'ACTIVE') AS activeReservationCount " +
             "FROM app_user u WHERE 1 = 1" +
+            "<if test='username != null and username != \"\"'> AND u.username LIKE CONCAT('%', #{username}, '%')</if>" +
             "<if test='phone != null and phone != \"\"'> AND u.phone LIKE CONCAT('%', #{phone}, '%')</if>" +
             "<if test='status != null'> AND u.status = #{status}</if>" +
             " ORDER BY u.id DESC LIMIT #{offset}, #{limit}" +
             "</script>")
-    List<AppUser> selectPage(@Param("phone") String phone, @Param("status") Integer status,
+    List<AppUser> selectPage(@Param("username") String username, @Param("phone") String phone,
+                             @Param("status") Integer status,
                              @Param("offset") int offset, @Param("limit") int limit);
 
     @Select("<script>" +
             "SELECT COUNT(*) FROM app_user WHERE 1 = 1" +
+            "<if test='username != null and username != \"\"'> AND username LIKE CONCAT('%', #{username}, '%')</if>" +
             "<if test='phone != null and phone != \"\"'> AND phone LIKE CONCAT('%', #{phone}, '%')</if>" +
             "<if test='status != null'> AND status = #{status}</if>" +
             "</script>")
-    long count(@Param("phone") String phone, @Param("status") Integer status);
+    long count(@Param("username") String username, @Param("phone") String phone,
+               @Param("status") Integer status);
 
     @Insert("INSERT INTO app_user (username, password, phone, nickname, login_method, status, last_login_time) " +
             "VALUES (#{username}, #{password}, #{phone}, #{nickname}, #{loginMethod}, #{status}, #{lastLoginTime})")

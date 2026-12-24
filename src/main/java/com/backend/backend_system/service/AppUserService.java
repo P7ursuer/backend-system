@@ -17,9 +17,9 @@ public class AppUserService {
 
     private final AppUserMapper appUserMapper;
 
-    public PageResult<AppUser> page(String phone, Integer status, PageQuery pageQuery) {
-        return PageResult.of(appUserMapper.count(phone, status),
-                appUserMapper.selectPage(phone, status, pageQuery.getOffset(), pageQuery.getLimit()));
+    public PageResult<AppUser> page(String username, String phone, Integer status, PageQuery pageQuery) {
+        return PageResult.of(appUserMapper.count(username, phone, status),
+                appUserMapper.selectPage(username, phone, status, pageQuery.getOffset(), pageQuery.getLimit()));
     }
 
     public void updateStatus(Long id, Integer status) {

@@ -18,10 +18,11 @@ public class AppUserController {
 
     @GetMapping("/list")
     @PreAuthorize("hasAuthority('appUser:list')")
-    public Result<PageResult<AppUser>> list(@RequestParam(required = false) String phone,
+    public Result<PageResult<AppUser>> list(@RequestParam(required = false) String username,
+                                            @RequestParam(required = false) String phone,
                                             @RequestParam(required = false) Integer status,
                                             PageQuery pageQuery) {
-        return Result.ok(appUserService.page(phone, status, pageQuery));
+        return Result.ok(appUserService.page(username, phone, status, pageQuery));
     }
 
     @PutMapping("/{id}/status")
