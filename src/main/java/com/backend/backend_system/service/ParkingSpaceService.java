@@ -7,9 +7,12 @@ import com.backend.backend_system.dto.SpaceBatchRequest;
 import com.backend.backend_system.entity.ParkingSpace;
 import com.backend.backend_system.mapper.ParkingSpaceMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -21,6 +24,7 @@ import java.util.Set;
 public class ParkingSpaceService {
 
     private final ParkingSpaceMapper spaceMapper;
+    private final SyncRevService syncRevService;
 
     public PageResult<ParkingSpace> page(Long lotId, Long areaId, String spaceNo, String status, PageQuery pageQuery) {
         return PageResult.of(spaceMapper.count(lotId, areaId, spaceNo, status),
@@ -31,8 +35,38 @@ public class ParkingSpaceService {
         return spaceMapper.findById(id);
     }
 
+    @Transactional
     public void create(ParkingSpace space) {
-        spaceMapper.insert(space);
+        prepareGeometry(space);
+        space.setDeleted(0);
+        space.setRev(syncRevService.nextRev());
+        if (!StringUtils.hasText(space.getStatus())) {
+            space.setStatus("FREE");
+        }
+        try {
+            spaceMapper.insert(space);
+        } catch (DuplicateKeyException e) {
+            // 同编号车位曾被软删：走恢复分支，保持唯一键约束不被破坏
+            ParkingSpace deleted = space.getAreaId() == null ? null
+                    : spaceMapper.selectDeletedByAreaAndNo(space.getAreaId(), space.getSpaceNo());
+            if (deleted == null) {
+                throw e;
+            }
+            space.setId(deleted.getId());
+            spaceMapper.restore(space);
+        }
+    }
+
+    private void prepareGeometry(ParkingSpace space) {
+        if (space.getWidth() == null) {
+            space.setWidth(new BigDecimal("4.60"));
+        }
+        if (space.getHeight() == null) {
+            space.setHeight(new BigDecimal("7.00"));
+        }
+        if (space.getNearElevator() == null) {
+            space.setNearElevator(0);
+        }
     }
 
     /**
@@ -61,6 +95,7 @@ public class ParkingSpaceService {
         }
 
         Set<String> existing = new HashSet<>(spaceMapper.selectNosByArea(request.getAreaId()));
+        long rev = syncRevService.nextRev();
         int inserted = 0;
         for (String row : rows) {
             for (int i = start; i < start + count; i++) {
@@ -74,19 +109,35 @@ public class ParkingSpaceService {
                 space.setSpaceNo(spaceNo);
                 space.setSpaceType(StringUtils.hasText(request.getSpaceType()) ? request.getSpaceType() : "STANDARD");
                 space.setStatus(StringUtils.hasText(request.getStatus()) ? request.getStatus() : "FREE");
-                spaceMapper.insert(space);
+                prepareGeometry(space);
+                space.setDeleted(0);
+                space.setRev(rev);
+                ParkingSpace deleted = spaceMapper.selectDeletedByAreaAndNo(request.getAreaId(), spaceNo);
+                if (deleted != null) {
+                    space.setId(deleted.getId());
+                    spaceMapper.restore(space);
+                } else {
+                    spaceMapper.insert(space);
+                }
                 inserted++;
             }
         }
         return inserted;
     }
 
+    @Transactional
     public void update(ParkingSpace space) {
+        space.setRev(syncRevService.nextRev());
         spaceMapper.update(space);
     }
 
+    @Transactional
     public void delete(Long id) {
-        spaceMapper.deleteById(id);
+        ParkingSpace space = spaceMapper.findById(id);
+        if (space == null) {
+            throw new BusinessException("车位不存在或已删除");
+        }
+        spaceMapper.softDelete(id, syncRevService.nextRev());
     }
 
     public void updateStatus(Long id, String status) {

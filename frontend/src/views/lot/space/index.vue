@@ -79,6 +79,14 @@
             <span v-else class="text-muted">-</span>
           </template>
         </el-table-column>
+        <el-table-column label="图元/绑定" width="170">
+          <template #default="{ row }">
+            <span v-if="row.width && row.height">{{ row.width }}×{{ row.height }} m</span>
+            <span v-else class="text-muted">未设置尺寸</span>
+            <el-tag v-if="row.nearElevator === 1" size="small" type="warning" style="margin-left: 4px">近电梯</el-tag>
+            <div class="text-muted">{{ row.nodeCode || '未绑定节点' }}</div>
+          </template>
+        </el-table-column>
         <el-table-column label="操作" width="220" fixed="right">
           <template #default="{ row }">
             <el-button v-perm="'space:edit'" link type="primary" @click="openEdit(row)">编辑</el-button>
@@ -146,6 +154,21 @@
             <el-input v-model="form.yCoordinate" placeholder="Y 坐标" />
           </div>
         </el-form-item>
+        <el-form-item label="图元尺寸">
+          <div style="display: flex; gap: 8px">
+            <el-input v-model="form.width" placeholder="宽（米）" />
+            <el-input v-model="form.height" placeholder="高（米）" />
+          </div>
+        </el-form-item>
+        <el-form-item label="近电梯">
+          <el-switch v-model="form.nearElevator" :active-value="1" :inactive-value="0" />
+        </el-form-item>
+        <el-form-item label="位置描述">
+          <el-input v-model="form.positionDesc" placeholder="如：靠近电梯厅，步行约 1 分钟" />
+        </el-form-item>
+        <el-form-item label="绑定节点">
+          <el-input v-model="form.nodeCode" placeholder="路网节点编码，由室内地图发布时回写" />
+        </el-form-item>
         <el-form-item label="占用车牌">
           <el-input v-model="form.occupiedPlate" placeholder="当前停放车辆车牌" />
         </el-form-item>
@@ -178,7 +201,7 @@
         </el-form-item>
         <el-form-item label="每排数量">
           <el-input-number v-model="batchForm.count" :min="1" :max="99" />
-          <span class="text-muted" style="margin-left: 8px">需与 App 地图每排车位数一致</span>
+          <span class="text-muted" style="margin-left: 8px">生成后可在车位编辑中补充坐标与图元尺寸</span>
         </el-form-item>
         <el-form-item label="起始编号">
           <el-input-number v-model="batchForm.start" :min="1" :max="99" />
@@ -296,6 +319,11 @@ function emptyForm() {
     status: 'FREE',
     xCoordinate: '',
     yCoordinate: '',
+    width: '4.60',
+    height: '7.00',
+    nearElevator: 0,
+    positionDesc: '',
+    nodeCode: '',
     occupiedPlate: '',
     remark: ''
   }

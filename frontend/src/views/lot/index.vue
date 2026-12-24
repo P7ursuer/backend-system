@@ -42,9 +42,17 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="150" fixed="right">
+        <el-table-column label="App 可见性" width="130">
+          <template #default="{ row }">
+            <el-tag v-if="row.lotCode && row.status === 0" type="success" size="small">已下发</el-tag>
+            <el-tag v-else type="info" size="small">不下发</el-tag>
+            <el-tag v-if="row.navEnabled === 1" type="warning" size="small" style="margin-left: 4px">室内导航</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="220" fixed="right">
           <template #default="{ row }">
             <el-button v-perm="'lot:edit'" link type="primary" @click="openEdit(row)">编辑</el-button>
+            <el-button v-perm="'lot:edit'" link type="success" @click="openAppProfile(row)">App 配置</el-button>
             <el-button v-perm="'lot:delete'" link type="danger" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
@@ -70,7 +78,7 @@
         </el-form-item>
         <el-form-item label="车场编码" prop="lotCode">
           <el-input v-model="form.lotCode" placeholder="如：gaoke（移动端/设备对接用）" />
-          <div class="text-muted">留空则该车场不会下发到 App；需与 App 内置车场 id 一致，字母数字，≤32 位</div>
+          <div class="text-muted">留空则该车场不会下发到 App；字母数字，≤32 位，配置后 App 无需发版即可看到</div>
         </el-form-item>
         <el-form-item label="地址">
           <el-input v-model="form.address" placeholder="详细地址" />
@@ -105,6 +113,51 @@
         <el-button type="primary" :loading="dialog.saving" @click="submit">保存</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="appDialog.visible" title="面向 App 的车场配置" width="620px" destroy-on-close>
+      <el-form ref="appFormRef" :model="appForm" label-width="120px">
+        <el-form-item label="价格描述">
+          <el-input v-model="appForm.priceDescription" placeholder="如：首小时 4 元，之后 2 元/小时，24 小时封顶 30 元" />
+        </el-form-item>
+        <el-form-item label="车场标签">
+          <el-select
+            v-model="appForm.tags"
+            multiple
+            filterable
+            allow-create
+            default-first-option
+            placeholder="输入后回车添加，如：已接入室内导航"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="入口名称">
+          <el-input v-model="appForm.entranceName" placeholder="室外导航终点提示，如：佳园路入口" />
+        </el-form-item>
+        <el-form-item label="电子围栏">
+          <el-input-number v-model="appForm.geoFenceMeters" :min="10" :max="500" />
+          <span class="text-muted" style="margin-left: 8px">米，到达该范围判定为已到达</span>
+        </el-form-item>
+        <el-form-item label="入口楼层">
+          <el-select v-model="appForm.entryFloorId" placeholder="选择入口楼层" clearable style="width: 100%">
+            <el-option v-for="area in appAreas" :key="area.id" :label="area.areaName" :value="area.areaCode" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="室内导航">
+          <el-switch v-model="appForm.navEnabled" :active-value="1" :inactive-value="0" />
+          <span class="text-muted" style="margin-left: 8px">关闭后 App 不进入室内导航页</span>
+        </el-form-item>
+        <el-alert
+          type="info"
+          :closable="false"
+          show-icon
+          title="保存后全局配置版本递增，App 下一次拉取配置包时生效（无需发版）。"
+        />
+      </el-form>
+      <template #footer>
+        <el-button @click="appDialog.visible = false">取消</el-button>
+        <el-button type="primary" :loading="appDialog.saving" @click="submitAppProfile">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -112,7 +165,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useTable } from '@/composables/useTable'
-import { lotCreate, lotDelete, lotGet, lotList, lotUpdate } from '@/api/lot'
+import { areaByLot, lotAppProfile, lotAppProfileSave, lotCreate, lotDelete, lotGet, lotList, lotUpdate } from '@/api/lot'
 
 const { list, total, loading, query, load, search, reset, handleSizeChange, handleCurrentChange } = useTable(
   lotList,
@@ -187,6 +240,40 @@ async function handleDelete(row) {
   await lotDelete(row.id)
   ElMessage.success('删除成功')
   load()
+}
+
+// ---------------------------------------------------------------- App 展示配置
+
+const appFormRef = ref()
+const appDialog = reactive({ visible: false, saving: false, lotId: null })
+const appForm = reactive({})
+const appAreas = ref([])
+
+async function openAppProfile(row) {
+  appDialog.lotId = row.id
+  appAreas.value = (await areaByLot(row.id)) || []
+  const profile = (await lotAppProfile(row.id)) || {}
+  Object.assign(appForm, {
+    priceDescription: profile.priceDescription || '',
+    tags: profile.tags || [],
+    entranceName: profile.entranceName || '',
+    geoFenceMeters: profile.geoFenceMeters ?? 50,
+    entryFloorId: profile.entryFloorId || '',
+    navEnabled: profile.navEnabled ?? 0
+  })
+  appDialog.visible = true
+}
+
+async function submitAppProfile() {
+  appDialog.saving = true
+  try {
+    await lotAppProfileSave(appDialog.lotId, { ...appForm })
+    ElMessage.success('保存成功，App 下次拉取配置时生效')
+    appDialog.visible = false
+    load()
+  } finally {
+    appDialog.saving = false
+  }
 }
 
 onMounted(load)

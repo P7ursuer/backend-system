@@ -7,6 +7,8 @@ export const lotGet = (id) => request.get(`/api/lot/${id}`)
 export const lotCreate = (data) => request.post('/api/lot', data)
 export const lotUpdate = (data) => request.put('/api/lot', data)
 export const lotDelete = (id) => request.delete(`/api/lot/${id}`)
+export const lotAppProfile = (id) => request.get(`/api/lot/${id}/app-profile`)
+export const lotAppProfileSave = (id, data) => request.put(`/api/lot/${id}/app-profile`, data)
 
 // ---------------- 区域 ----------------
 export const areaList = (params) => request.get('/api/area/list', { params })

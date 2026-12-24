@@ -3,6 +3,7 @@ package com.backend.backend_system.controller;
 import com.backend.backend_system.common.PageQuery;
 import com.backend.backend_system.common.result.PageResult;
 import com.backend.backend_system.common.result.Result;
+import com.backend.backend_system.dto.indoor.LotAppProfileDto;
 import com.backend.backend_system.entity.ParkingLot;
 import com.backend.backend_system.service.ParkingLotService;
 import lombok.RequiredArgsConstructor;
@@ -56,5 +57,20 @@ public class ParkingLotController {
     public Result<Void> delete(@PathVariable Long id) {
         lotService.delete(id);
         return Result.ok();
+    }
+
+    // ---------------------------------------------------------------- App 展示配置
+
+    @GetMapping("/{id}/app-profile")
+    @PreAuthorize("hasAuthority('lot:list')")
+    public Result<LotAppProfileDto> getAppProfile(@PathVariable Long id) {
+        return Result.ok(lotService.getAppProfile(id));
+    }
+
+    @PutMapping("/{id}/app-profile")
+    @PreAuthorize("hasAuthority('lot:edit')")
+    public Result<LotAppProfileDto> saveAppProfile(@PathVariable Long id,
+                                                   @RequestBody LotAppProfileDto dto) {
+        return Result.ok(lotService.saveAppProfile(id, dto));
     }
 }
