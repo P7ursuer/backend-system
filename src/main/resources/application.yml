@@ -40,6 +40,22 @@ app:
   login:
     fail-limit: 5
     lock-minutes: 30
+  # 移动端短信验证码：沙箱通道可固定验证码，接入真实网关后由 Provider 生成随机码
+  sms:
+    sandbox-code: "246810"
+    expose-code: true
+  # 移动端车位预约保留时长（分钟），随配置包下发给 App
+  reservation:
+    hold-minutes: 30
+  # 楼层平面图等上传文件的本地目录，通过 /files/** 访问
+  upload-dir: uploads
+
+# 接口文档：/v3/api-docs 与 /swagger-ui.html
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
 
 logging:
   level:

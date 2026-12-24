@@ -161,6 +161,14 @@ CREATE TABLE parking_lot (
     total_spaces    INT          NOT NULL DEFAULT 0 COMMENT '总车位数',
     contact_phone   VARCHAR(32)  DEFAULT NULL COMMENT '联系电话',
     image_url       VARCHAR(255) DEFAULT NULL COMMENT '图片',
+    price_description VARCHAR(255) DEFAULT NULL COMMENT '面向 App 的价格说明',
+    tags            VARCHAR(255) DEFAULT NULL COMMENT '面向 App 的标签，竖线分隔',
+    entrance_name   VARCHAR(64)  DEFAULT NULL COMMENT '室外导航终点入口名称',
+    geo_fence_meters INT         NOT NULL DEFAULT 50 COMMENT '到达电子围栏半径（米）',
+    entry_floor_id  VARCHAR(32)  DEFAULT NULL COMMENT '入口楼层（对应 area_code）',
+    nav_enabled     TINYINT      NOT NULL DEFAULT 0 COMMENT '是否已配置室内导航 0否 1是',
+    rev             BIGINT       NOT NULL DEFAULT 0 COMMENT '配置版本号',
+    deleted         TINYINT      NOT NULL DEFAULT 0 COMMENT '逻辑删除 0正常 1删除',
     status          TINYINT      NOT NULL DEFAULT 0 COMMENT '状态 0运营中 1停用',
     remark          VARCHAR(255) DEFAULT NULL,
     create_time     DATETIME     DEFAULT CURRENT_TIMESTAMP,
@@ -178,6 +186,14 @@ CREATE TABLE parking_area (
     floor_no    VARCHAR(16)  DEFAULT NULL COMMENT '楼层',
     image_url   VARCHAR(255) DEFAULT NULL COMMENT '平面图/图片',
     map_url     VARCHAR(255) DEFAULT NULL COMMENT '地图底图',
+    plan_width_px  INT          DEFAULT NULL COMMENT '平面图像素宽',
+    plan_height_px INT          DEFAULT NULL COMMENT '平面图像素高',
+    meters_per_px  DECIMAL(8,4) DEFAULT NULL COMMENT '比例尺：1 像素对应的米数',
+    entry_node_code VARCHAR(32) DEFAULT NULL COMMENT '楼层入口节点编码',
+    exit_node_code  VARCHAR(32) DEFAULT NULL COMMENT '楼层出口节点编码',
+    nav_status     VARCHAR(16)  NOT NULL DEFAULT 'DRAFT' COMMENT '导航配置状态 DRAFT草稿/PUBLISHED已发布',
+    rev            BIGINT       NOT NULL DEFAULT 0 COMMENT '配置版本号',
+    deleted        TINYINT      NOT NULL DEFAULT 0 COMMENT '逻辑删除 0正常 1删除',
     sort        INT          DEFAULT 0 COMMENT '排序',
     remark      VARCHAR(255) DEFAULT NULL,
     create_time DATETIME     DEFAULT CURRENT_TIMESTAMP,
@@ -196,9 +212,16 @@ CREATE TABLE parking_space (
     status          VARCHAR(32) NOT NULL DEFAULT 'FREE' COMMENT '状态 FREE空闲/OCCUPIED占用/FAULT故障/RESERVED预留',
     x_coordinate    DECIMAL(10,2) DEFAULT NULL COMMENT '平面图X坐标',
     y_coordinate    DECIMAL(10,2) DEFAULT NULL COMMENT '平面图Y坐标',
+    width           DECIMAL(6,2) DEFAULT NULL COMMENT '车位图元宽度（米）',
+    height          DECIMAL(6,2) DEFAULT NULL COMMENT '车位图元高度（米）',
+    near_elevator   TINYINT     NOT NULL DEFAULT 0 COMMENT '是否近电梯 0否 1是',
+    position_desc   VARCHAR(128) DEFAULT NULL COMMENT '位置描述文案',
+    node_code       VARCHAR(32) DEFAULT NULL COMMENT '绑定的路网节点编码',
     sensor_id       BIGINT      DEFAULT NULL COMMENT '绑定地磁',
     camera_id       BIGINT      DEFAULT NULL COMMENT '绑定摄像机',
     occupied_plate  VARCHAR(16) DEFAULT NULL COMMENT '当前占用车牌',
+    rev             BIGINT      NOT NULL DEFAULT 0 COMMENT '配置版本号',
+    deleted         TINYINT     NOT NULL DEFAULT 0 COMMENT '逻辑删除 0正常 1删除',
     remark          VARCHAR(255) DEFAULT NULL,
     create_time     DATETIME    DEFAULT CURRENT_TIMESTAMP,
     update_time     DATETIME    DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -480,6 +503,7 @@ CREATE TABLE app_user (
     nickname     VARCHAR(64) DEFAULT NULL COMMENT '昵称',
     login_method VARCHAR(16) NOT NULL DEFAULT 'PHONE' COMMENT '登录方式 PHONE/WECHAT',
     status       TINYINT     NOT NULL DEFAULT 0 COMMENT '状态 0正常 1停用',
+    last_login_time DATETIME DEFAULT NULL COMMENT '最近登录时间',
     create_time  DATETIME    DEFAULT CURRENT_TIMESTAMP,
     update_time  DATETIME    DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
@@ -518,3 +542,94 @@ CREATE TABLE space_reservation (
     KEY idx_user_time (user_id, created_at),
     KEY idx_space (space_id)
 ) ENGINE=InnoDB COMMENT='车位预约';
+
+-- ---------------------------------------------------------------------
+-- 8. 室内导航资产配置 (INDOOR)
+--    管理端维护、App 只读；所有表带 rev 版本号与 deleted 软删墓碑
+-- ---------------------------------------------------------------------
+
+DROP TABLE IF EXISTS indoor_node;
+CREATE TABLE indoor_node (
+    id          BIGINT       NOT NULL AUTO_INCREMENT,
+    area_id     BIGINT       NOT NULL COMMENT '所属区域/楼层',
+    node_code   VARCHAR(32)  NOT NULL COMMENT '楼层内唯一编码，如 N_A1_03',
+    node_type   VARCHAR(16)  NOT NULL COMMENT 'CORRIDOR/SPOT/ENTRANCE/EXIT/ELEVATOR/STAIRS/POI',
+    x           DECIMAL(10,2) NOT NULL COMMENT '平面图 X（米）',
+    y           DECIMAL(10,2) NOT NULL COMMENT '平面图 Y（米）',
+    space_id    BIGINT       DEFAULT NULL COMMENT 'SPOT 类型时关联车位',
+    label       VARCHAR(64)  DEFAULT NULL COMMENT '展示名称',
+    rev         BIGINT       NOT NULL DEFAULT 0,
+    deleted     TINYINT      NOT NULL DEFAULT 0,
+    create_time DATETIME     DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME     DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_area_node (area_id, node_code),
+    UNIQUE KEY uk_space_node (space_id),
+    KEY idx_area_type (area_id, node_type)
+) ENGINE=InnoDB COMMENT='室内路网节点';
+
+DROP TABLE IF EXISTS indoor_edge;
+CREATE TABLE indoor_edge (
+    id           BIGINT      NOT NULL AUTO_INCREMENT,
+    area_id      BIGINT      NOT NULL,
+    from_node_id BIGINT      NOT NULL,
+    to_node_id   BIGINT      NOT NULL,
+    distance_m   DECIMAL(8,2) DEFAULT NULL COMMENT '为空时按节点坐标计算',
+    rev          BIGINT      NOT NULL DEFAULT 0,
+    deleted      TINYINT     NOT NULL DEFAULT 0,
+    create_time  DATETIME    DEFAULT CURRENT_TIMESTAMP,
+    update_time  DATETIME    DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_edge (area_id, from_node_id, to_node_id),
+    KEY idx_from (from_node_id),
+    KEY idx_to (to_node_id)
+) ENGINE=InnoDB COMMENT='室内有向路网边（单向即只存一个方向）';
+
+DROP TABLE IF EXISTS beacon;
+CREATE TABLE beacon (
+    id             BIGINT      NOT NULL AUTO_INCREMENT,
+    area_id        BIGINT      NOT NULL COMMENT '安装楼层',
+    uuid           CHAR(36)    NOT NULL COMMENT 'iBeacon UUID',
+    major          INT         NOT NULL,
+    minor          INT         NOT NULL,
+    x              DECIMAL(10,2) NOT NULL,
+    y              DECIMAL(10,2) NOT NULL,
+    tx_power       INT         NOT NULL DEFAULT -59 COMMENT '1 米参考 RSSI',
+    install_height DECIMAL(5,2) DEFAULT NULL COMMENT '安装高度（米）',
+    battery        INT         DEFAULT NULL COMMENT '电量百分比',
+    status         VARCHAR(16) NOT NULL DEFAULT 'ACTIVE' COMMENT 'ACTIVE/LOW_BATTERY/OFFLINE',
+    last_seen_time DATETIME    DEFAULT NULL,
+    rev            BIGINT      NOT NULL DEFAULT 0,
+    deleted        TINYINT     NOT NULL DEFAULT 0,
+    create_time    DATETIME    DEFAULT CURRENT_TIMESTAMP,
+    update_time    DATETIME    DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_beacon (uuid, major, minor),
+    KEY idx_area (area_id)
+) ENGINE=InnoDB COMMENT='室内蓝牙信标台账';
+
+DROP TABLE IF EXISTS indoor_landmark;
+CREATE TABLE indoor_landmark (
+    id         BIGINT      NOT NULL AUTO_INCREMENT,
+    area_id    BIGINT      NOT NULL,
+    type       VARCHAR(16) NOT NULL COMMENT 'ENTRANCE/EXIT/ELEVATOR/STAIRS/PILLAR/POI',
+    x          DECIMAL(10,2) NOT NULL,
+    y          DECIMAL(10,2) NOT NULL,
+    width      DECIMAL(6,2) DEFAULT NULL COMMENT '柱子等面状要素',
+    height     DECIMAL(6,2) DEFAULT NULL,
+    label      VARCHAR(64) DEFAULT NULL,
+    rev        BIGINT      NOT NULL DEFAULT 0,
+    deleted    TINYINT     NOT NULL DEFAULT 0,
+    create_time DATETIME   DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME   DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_area (area_id)
+) ENGINE=InnoDB COMMENT='楼层设施标注（电梯/楼梯/出入口/柱子）';
+
+DROP TABLE IF EXISTS sync_rev_counter;
+CREATE TABLE sync_rev_counter (
+    id          TINYINT NOT NULL DEFAULT 1,
+    current_rev BIGINT  NOT NULL DEFAULT 0,
+    PRIMARY KEY (id)
+) ENGINE=InnoDB COMMENT='全局配置版本计数器';
+INSERT INTO sync_rev_counter (id, current_rev) VALUES (1, 0);

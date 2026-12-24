@@ -114,7 +114,24 @@ INSERT INTO sys_menu (id, parent_id, menu_name, menu_type, path, component, perm
 -- 数据看板
 (120, 0, '数据看板', 'M', '/dashboard', NULL, NULL, 'chart', 8, 0, 0),
 (121, 120, '运营总览', 'C', '/dashboard/overview', 'dashboard/overview', 'dashboard:overview', 'dashboard', 1, 0, 0),
-(122, 120, '收入分析', 'C', '/dashboard/income', 'dashboard/income', 'dashboard:income', 'bar-chart', 2, 0, 0);
+(122, 120, '收入分析', 'C', '/dashboard/income', 'dashboard/income', 'dashboard:income', 'bar-chart', 2, 0, 0),
+-- 导航配置（室内资产）
+(130, 0, '导航配置', 'M', '/indoor', NULL, NULL, 'map-location', 6, 0, 0),
+(131, 130, '室内地图', 'C', '/indoor/map', 'indoor/map/index', 'indoor:map:edit', 'map-location', 1, 0, 0),
+(132, 131, '平面图维护', 'F', NULL, NULL, 'indoor:map:edit', NULL, 1, 0, 0),
+(133, 131, '路网维护', 'F', NULL, NULL, 'indoor:graph:edit', NULL, 2, 0, 0),
+(134, 131, '发布导航', 'F', NULL, NULL, 'indoor:graph:publish', NULL, 3, 0, 0),
+(135, 130, '信标管理', 'C', '/indoor/beacon', 'indoor/beacon/index', 'beacon:list', 'guide', 2, 0, 0),
+(136, 135, '信标维护', 'F', NULL, NULL, 'beacon:edit', NULL, 1, 0, 0),
+(137, 135, '信标导入', 'F', NULL, NULL, 'beacon:import', NULL, 2, 0, 0),
+-- 运营中心（车主与预约）
+(140, 0, '运营中心', 'M', '/operation', NULL, NULL, 'user', 9, 0, 0),
+(141, 140, '车主账号', 'C', '/operation/app-user', 'operation/appUser/index', 'appUser:list', 'user', 1, 0, 0),
+(142, 141, '禁用车主', 'F', NULL, NULL, 'appUser:disable', NULL, 1, 0, 0),
+(143, 140, '车位预约', 'C', '/operation/reservation', 'operation/reservation/index', 'reservation:list', 'ticket', 2, 0, 0),
+(144, 143, '强制取消', 'F', NULL, NULL, 'reservation:forceCancel', NULL, 1, 0, 0),
+(145, 141, '车主列表', 'F', NULL, NULL, 'appUser:list', NULL, 0, 0, 0),
+(146, 143, '预约列表', 'F', NULL, NULL, 'reservation:list', NULL, 0, 0, 0);
 
 -- 运营管理员角色菜单（停车资源、设备、车辆、计费、导航、异常、看板）
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES
@@ -124,7 +141,15 @@ INSERT INTO sys_role_menu (role_id, menu_id) VALUES
 (2,80),(2,81),(2,82),(2,83),(2,84),(2,85),(2,86),(2,87),(2,88),(2,89),(2,90),(2,91),(2,92),
 (2,100),(2,101),(2,102),(2,103),
 (2,110),(2,111),(2,112),(2,113),(2,114),(2,115),
-(2,120),(2,121),(2,122);
+(2,120),(2,121),(2,122),
+-- 导航配置（发布权限仅超级管理员）
+(2,130),(2,131),(2,132),(2,133),(2,135),(2,136),(2,137),
+-- 运营中心
+(2,140),(2,141),(2,142),(2,143),(2,144),(2,145),(2,146);
+
+-- 超级管理员拥有全部菜单
+INSERT INTO sys_role_menu (role_id, menu_id)
+SELECT 1, id FROM sys_menu;
 
 -- ---------- 字典 ----------
 INSERT INTO sys_dict_type (id, dict_name, dict_type, status, remark) VALUES
