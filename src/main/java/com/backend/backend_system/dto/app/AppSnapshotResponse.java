@@ -34,6 +34,7 @@ public class AppSnapshotResponse {
         private String entranceName;
         private Integer geoFenceMeters;
         private String entryFloorId;
+        private Boolean navEnabled;
         private List<Floor> floors;
     }
 

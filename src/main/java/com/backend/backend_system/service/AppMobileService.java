@@ -1,10 +1,12 @@
 package com.backend.backend_system.service;
 
 import com.backend.backend_system.common.exception.AppApiException;
+import com.backend.backend_system.common.result.ResultCode;
 import com.backend.backend_system.dto.app.*;
 import com.backend.backend_system.entity.*;
 import com.backend.backend_system.mapper.*;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -25,13 +27,13 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class AppMobileService {
 
-    /** 演示环境不接入短信网关：验证码固定为 123456 */
-    private static final String DEMO_SMS_CODE = "123456";
-    private static final int SMS_CODE_TTL_SECONDS = 300;
     private static final int SESSION_TTL_HOURS = 24 * 7;
-    /** 预约保留时长：30 分钟，与 App 端一致 */
-    private static final int RESERVATION_HOLD_MINUTES = 30;
+
     private static final int RESERVATION_HISTORY_LIMIT = 100;
+
+    /** 预约保留时长（分钟），由 app.reservation.hold-minutes 配置 */
+    @Value("${app.reservation.hold-minutes:30}")
+    private int reservationHoldMinutes;
 
     private final AppUserMapper appUserMapper;
     private final AppSessionMapper appSessionMapper;
@@ -39,19 +41,19 @@ public class AppMobileService {
     private final ParkingLotMapper lotMapper;
     private final ParkingAreaMapper areaMapper;
     private final ParkingSpaceMapper spaceMapper;
+    private final SmsCodeService smsCodeService;
+    private final ReservationReleaseService releaseService;
 
     // ---------------------------------------------------------------- 登录鉴权
 
     public AppSmsCodeResponse issueSmsCode(String phone) {
         requirePhone(phone);
-        return new AppSmsCodeResponse(DEMO_SMS_CODE, SMS_CODE_TTL_SECONDS);
+        return smsCodeService.issue(phone);
     }
 
     public AppLoginResponse login(AppLoginRequest request) {
         requirePhone(request.getPhone());
-        if (!DEMO_SMS_CODE.equals(request.getCode())) {
-            throw new AppApiException(401, "验证码不正确（演示验证码为 " + DEMO_SMS_CODE + "）", "INVALID_CODE");
-        }
+        smsCodeService.verify(request.getPhone(), request.getCode());
         String method = "WECHAT".equalsIgnoreCase(request.getMethod()) ? "WECHAT" : "PHONE";
         AppUser user = appUserMapper.findByPhone(request.getPhone());
         if (user == null) {
@@ -61,10 +63,17 @@ public class AppMobileService {
             user.setLoginMethod(method);
             user.setStatus(0);
             appUserMapper.insert(user);
-        } else if (!method.equals(user.getLoginMethod())) {
-            user.setLoginMethod(method);
-            appUserMapper.update(user);
+        } else {
+            if (user.getStatus() != null && user.getStatus() == 1) {
+                throw new AppApiException(403, "账号已被停用，请联系停车场运营方", "USER_DISABLED",
+                        ResultCode.NO_PERMISSION.getCode());
+            }
+            if (!method.equals(user.getLoginMethod())) {
+                user.setLoginMethod(method);
+                appUserMapper.update(user);
+            }
         }
+        appUserMapper.touchLogin(user.getId());
 
         String token = UUID.randomUUID().toString().replace("-", "");
         AppSession session = new AppSession();
@@ -97,6 +106,10 @@ public class AppMobileService {
         if (user == null) {
             throw new AppApiException(401, "登录已过期，请重新登录", "UNAUTHORIZED");
         }
+        if (user.getStatus() != null && user.getStatus() == 1) {
+            throw new AppApiException(403, "账号已被停用，请联系停车场运营方", "USER_DISABLED",
+                    ResultCode.NO_PERMISSION.getCode());
+        }
         return user;
     }
 
@@ -105,7 +118,7 @@ public class AppMobileService {
     public AppSnapshotResponse snapshot(String authorization) {
         String token = extractToken(authorization);
         AppUser viewer = token == null ? null : requireUser(authorization);
-        reservationMapper.expireActive();
+        releaseService.releaseExpired();
 
         List<ParkingLot> lots = lotMapper.selectAppLots();
 
@@ -138,13 +151,16 @@ public class AppMobileService {
                     lot.getLotName(),
                     blankToNull(lot.getAddress()),
                     blankToNull(lot.getBusinessHours()),
-                    null,
-                    null,
+                    blankToNull(lot.getPriceDescription()),
+                    splitTags(lot.getTags()),
                     toDouble(lot.getLongitude()),
                     toDouble(lot.getLatitude()),
-                    null,
-                    null,
-                    floors.isEmpty() ? null : floors.get(0).getId(),
+                    blankToNull(lot.getEntranceName()),
+                    lot.getGeoFenceMeters() == null ? 50 : lot.getGeoFenceMeters(),
+                    StringUtils.hasText(lot.getEntryFloorId())
+                            ? lot.getEntryFloorId()
+                            : (floors.isEmpty() ? null : floors.get(0).getId()),
+                    lot.getNavEnabled() != null && lot.getNavEnabled() == 1,
                     floors));
         }
 
@@ -161,11 +177,14 @@ public class AppMobileService {
 
     public AppReservationDto reserve(String authorization, AppReserveRequest request) {
         AppUser user = requireUser(authorization);
-        reservationMapper.expireActive();
+        releaseService.releaseExpired();
 
         ParkingLot lot = lotMapper.findByCode(request.getLotId());
         if (lot == null) {
-            throw new AppApiException(404, "停车场不存在", "LOT_NOT_FOUND");
+            throw new AppApiException(404, "停车场不存在", "LOT_NOT_FOUND", ResultCode.SPOT_NOT_RESERVABLE.getCode());
+        }
+        if (lot.getStatus() != null && lot.getStatus() != 0) {
+            throw new AppApiException(409, "车场已停用，暂不可预约", "LOT_DISABLED", ResultCode.LOT_DISABLED.getCode());
         }
         ParkingArea area = areaMapper.selectByLotId(lot.getId()).stream()
                 .filter(a -> floorCode(a).equals(request.getFloorId()))
@@ -184,10 +203,11 @@ public class AppMobileService {
             }
             throw new AppApiException(409,
                     "您已预约了 " + existing.getFloorName() + " " + existing.getSpaceNo() + "，请先取消原预约",
-                    "HAS_ACTIVE_RESERVATION");
+                    "HAS_ACTIVE_RESERVATION", ResultCode.HAS_ACTIVE_RESERVATION.getCode());
         }
         if (reservationMapper.findActiveBySpace(space.getId()) != null || !"FREE".equals(space.getStatus())) {
-            throw new AppApiException(409, "车位 " + space.getSpaceNo() + " 刚刚被占用，请选择其他车位", "SPOT_TAKEN");
+            throw new AppApiException(409, "车位 " + space.getSpaceNo() + " 刚刚被占用，请选择其他车位", "SPOT_TAKEN",
+                    ResultCode.SPOT_OCCUPIED.getCode());
         }
 
         LocalDateTime now = LocalDateTime.now();
@@ -202,13 +222,41 @@ public class AppMobileService {
         reservation.setSpaceNo(space.getSpaceNo());
         reservation.setStatus("ACTIVE");
         reservation.setCreatedAt(now);
-        reservation.setExpiresAt(now.plusMinutes(RESERVATION_HOLD_MINUTES));
+        reservation.setExpiresAt(now.plusMinutes(reservationHoldMinutes));
         try {
             reservationMapper.insert(reservation);
         } catch (DuplicateKeyException e) {
-            throw new AppApiException(409, "车位刚刚被他人预约，请选择其他车位", "SPOT_TAKEN");
+            throw new AppApiException(409, "车位刚刚被他人预约，请选择其他车位", "SPOT_TAKEN",
+                    ResultCode.SPOT_OCCUPIED.getCode());
         }
+        spaceMapper.updateStatus(space.getId(), "RESERVED", null);
         return toReservationDto(reservation);
+    }
+
+    /** 当前车主信息与有效预约 */
+    public Map<String, Object> me(String authorization) {
+        AppUser user = requireUser(authorization);
+        releaseService.releaseExpired();
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("user", toUserDto(user, System.currentTimeMillis()));
+        data.put("reservations", reservationMapper.selectByUser(user.getId(), RESERVATION_HISTORY_LIMIT).stream()
+                .map(this::toReservationDto)
+                .toList());
+        return data;
+    }
+
+    /** 状态包等只读接口解析车主 id；令牌无效时返回 null */
+    public Long optionalUserId(String authorization) {
+        String token = extractToken(authorization);
+        if (token == null) {
+            return null;
+        }
+        AppSession session = appSessionMapper.findValid(token);
+        if (session == null) {
+            return null;
+        }
+        AppUser user = appUserMapper.findById(session.getUserId());
+        return user != null && (user.getStatus() == null || user.getStatus() == 0) ? user.getId() : null;
     }
 
     public AppReservationDto cancel(String authorization, String reservationId) {
@@ -216,6 +264,10 @@ public class AppMobileService {
         SpaceReservation reservation = requireOwnedActiveReservation(user, reservationId);
         reservationMapper.updateStatus(reservationId, "CANCELLED", null);
         reservation.setStatus("CANCELLED");
+        ParkingSpace space = spaceMapper.findById(reservation.getSpaceId());
+        if (space != null && "RESERVED".equals(space.getStatus())) {
+            spaceMapper.updateStatus(space.getId(), "FREE", null);
+        }
         return toReservationDto(reservation);
     }
 
@@ -231,7 +283,7 @@ public class AppMobileService {
     }
 
     private SpaceReservation requireOwnedActiveReservation(AppUser user, String reservationId) {
-        reservationMapper.expireActive();
+        releaseService.releaseExpired();
         SpaceReservation reservation = reservationMapper.findById(reservationId);
         if (reservation == null) {
             throw new AppApiException(404, "预约不存在", "RESERVATION_NOT_FOUND");
@@ -339,6 +391,17 @@ public class AppMobileService {
 
     private String blankToNull(String value) {
         return StringUtils.hasText(value) ? value : null;
+    }
+
+    /** 车场标签以竖线分隔存储，下发为数组 */
+    private List<String> splitTags(String tags) {
+        if (!StringUtils.hasText(tags)) {
+            return null;
+        }
+        return Arrays.stream(tags.split("\\|"))
+                .map(String::trim)
+                .filter(StringUtils::hasText)
+                .toList();
     }
 
     private String safeText(String value) {
