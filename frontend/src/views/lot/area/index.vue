@@ -30,10 +30,25 @@
         <el-table-column prop="areaCode" label="区域编码" width="110" />
         <el-table-column prop="floorNo" label="楼层" width="90" />
         <el-table-column prop="sort" label="排序" width="80" />
+        <el-table-column label="导航配置" width="140">
+          <template #default="{ row }">
+            <el-tag :type="row.navStatus === 'PUBLISHED' ? 'success' : 'info'" size="small">
+              {{ row.navStatus === 'PUBLISHED' ? '已发布' : '草稿' }}
+            </el-tag>
+            <el-tag v-if="row.imageUrl" size="small" style="margin-left: 4px">有底图</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="比例尺" width="110">
+          <template #default="{ row }">
+            <span v-if="row.metersPerPx">{{ row.metersPerPx }} m/px</span>
+            <span v-else class="text-muted">未标定</span>
+          </template>
+        </el-table-column>
         <el-table-column prop="remark" label="备注" min-width="150" show-overflow-tooltip />
-        <el-table-column label="操作" width="150" fixed="right">
+        <el-table-column label="操作" width="240" fixed="right">
           <template #default="{ row }">
             <el-button v-perm="'area:edit'" link type="primary" @click="openEdit(row)">编辑</el-button>
+            <el-button v-perm="'indoor:map:edit'" link type="success" @click="openPlan(row)">平面图</el-button>
             <el-button v-perm="'area:delete'" link type="danger" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
@@ -80,6 +95,58 @@
         <el-button type="primary" :loading="dialog.saving" @click="submit">保存</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="planDialog.visible" title="楼层平面图与比例尺" width="640px" destroy-on-close>
+      <el-form label-width="110px">
+        <el-form-item label="所属楼层">
+          <el-input :model-value="planArea.areaName" disabled />
+        </el-form-item>
+        <el-form-item label="平面图">
+          <div style="display: flex; align-items: center; gap: 12px; width: 100%">
+            <el-image
+              v-if="planForm.imageUrl"
+              :src="planForm.imageUrl"
+              :preview-src-list="[planForm.imageUrl]"
+              fit="contain"
+              style="width: 120px; height: 80px; border: 1px solid #ebeef5; border-radius: 4px"
+            />
+            <el-upload
+              :show-file-list="false"
+              :before-upload="handlePlanUpload"
+              accept="image/png,image/jpeg"
+            >
+              <el-button plain>上传 / 替换（png/jpg，≤2MB）</el-button>
+            </el-upload>
+          </div>
+        </el-form-item>
+        <el-form-item label="像素尺寸">
+          <div style="display: flex; gap: 8px">
+            <el-input-number v-model="planForm.planWidthPx" :min="0" placeholder="宽 px" />
+            <el-input-number v-model="planForm.planHeightPx" :min="0" placeholder="高 px" />
+          </div>
+        </el-form-item>
+        <el-form-item label="比例尺">
+          <el-input-number v-model="planForm.metersPerPx" :min="0.0001" :step="0.01" :precision="4" />
+          <span class="text-muted" style="margin-left: 8px">1 像素对应米数，用于画布坐标换算</span>
+        </el-form-item>
+        <el-form-item label="入口节点">
+          <el-input v-model="planForm.entryNodeCode" placeholder="如 N_ENTRY，需与路网节点编码一致" />
+        </el-form-item>
+        <el-form-item label="出口节点">
+          <el-input v-model="planForm.exitNodeCode" placeholder="如 N_EXIT" />
+        </el-form-item>
+        <el-alert
+          type="info"
+          :closable="false"
+          show-icon
+          title="保存标定参数后，请到「导航配置 › 室内地图」维护路网并发布。"
+        />
+      </el-form>
+      <template #footer>
+        <el-button @click="planDialog.visible = false">取消</el-button>
+        <el-button type="primary" :loading="planDialog.saving" @click="submitPlan">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -89,6 +156,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useTable } from '@/composables/useTable'
 import { useLotOptions } from '@/composables/useLotOptions'
 import { areaCreate, areaDelete, areaList, areaUpdate } from '@/api/lot'
+import { indoorPlan, indoorPlanSave, uploadFile } from '@/api/indoor'
 
 const { lots, lotName } = useLotOptions()
 
@@ -158,4 +226,61 @@ async function handleDelete(row) {
 }
 
 onMounted(load)
+
+// ---------------------------------------------------------------- 平面图与比例尺
+
+const planDialog = reactive({ visible: false, saving: false })
+const planArea = reactive({ id: null, areaName: '' })
+const planForm = reactive({
+  imageUrl: '',
+  planWidthPx: null,
+  planHeightPx: null,
+  metersPerPx: 0.05,
+  entryNodeCode: '',
+  exitNodeCode: ''
+})
+
+async function openPlan(row) {
+  Object.assign(planArea, { id: row.id, areaName: row.areaName })
+  const plan = (await indoorPlan(row.id)) || {}
+  Object.assign(planForm, {
+    imageUrl: plan.imageUrl || '',
+    planWidthPx: plan.planWidthPx || null,
+    planHeightPx: plan.planHeightPx || null,
+    metersPerPx: plan.metersPerPx ?? 0.05,
+    entryNodeCode: plan.entryNodeCode || '',
+    exitNodeCode: plan.exitNodeCode || ''
+  })
+  planDialog.visible = true
+}
+
+function handlePlanUpload(file) {
+  if (file.size > 2 * 1024 * 1024) {
+    ElMessage.error('平面图不能超过 2MB')
+    return false
+  }
+  uploadFile(file).then((res) => {
+    planForm.imageUrl = res.url
+    const image = new Image()
+    image.onload = () => {
+      planForm.planWidthPx = image.naturalWidth
+      planForm.planHeightPx = image.naturalHeight
+    }
+    image.src = res.url
+    ElMessage.success('上传成功，已自动读取像素尺寸')
+  })
+  return false
+}
+
+async function submitPlan() {
+  planDialog.saving = true
+  try {
+    await indoorPlanSave(planArea.id, { ...planForm })
+    ElMessage.success('保存成功')
+    planDialog.visible = false
+    load()
+  } finally {
+    planDialog.saving = false
+  }
+}
 </script>

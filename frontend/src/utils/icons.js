@@ -8,6 +8,7 @@ export const iconMap = {
   log: 'Document',
   edit: 'Edit',
   parking: 'MapLocation',
+  'map-location': 'MapLocation',
   building: 'OfficeBuilding',
   guide: 'Guide',
   grid: 'Grid',

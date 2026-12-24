@@ -53,6 +53,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // 登录接口、开放接口与移动端接口免 Spring Security 鉴权（移动端使用自有 Token 校验）
                         .requestMatchers("/api/auth/login", "/api/open/**", "/api/app/**", "/error").permitAll()
+                        // 接口文档与上传文件
+                        .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/files/**").permitAll()
                         // 其余所有业务接口必须携带 JWT
                         .requestMatchers("/api/**").authenticated()
                         // 静态前端资源（index.html、assets 等）放行
