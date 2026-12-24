@@ -26,4 +26,13 @@ public class DashboardController {
     public Result<Map<String, Object>> income(@RequestParam(defaultValue = "7") int days) {
         return Result.ok(dashboardService.income(days));
     }
+
+    /**
+     * 大屏：单个停车场的实时车位快照（前端轮询刷新，手动切换车场）
+     */
+    @GetMapping("/screen")
+    @PreAuthorize("hasAuthority('dashboard:screen')")
+    public Result<Map<String, Object>> screen(@RequestParam Long lotId) {
+        return Result.ok(dashboardService.screen(lotId));
+    }
 }
