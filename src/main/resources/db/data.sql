@@ -115,6 +115,7 @@ INSERT INTO sys_menu (id, parent_id, menu_name, menu_type, path, component, perm
 (120, 0, '数据看板', 'M', '/dashboard', NULL, NULL, 'chart', 8, 0, 0),
 (121, 120, '运营总览', 'C', '/dashboard/overview', 'dashboard/overview', 'dashboard:overview', 'dashboard', 1, 0, 0),
 (122, 120, '收入分析', 'C', '/dashboard/income', 'dashboard/income', 'dashboard:income', 'bar-chart', 2, 0, 0),
+(123, 120, '实时大屏', 'C', '/dashboard/screen', 'dashboard/screen', 'dashboard:screen', 'fullscreen', 3, 0, 0),
 -- 导航配置（室内资产）
 (130, 0, '导航配置', 'M', '/indoor', NULL, NULL, 'map-location', 6, 0, 0),
 (131, 130, '室内地图', 'C', '/indoor/map', 'indoor/map/index', 'indoor:map:edit', 'map-location', 1, 0, 0),
@@ -141,7 +142,7 @@ INSERT INTO sys_role_menu (role_id, menu_id) VALUES
 (2,80),(2,81),(2,82),(2,83),(2,84),(2,85),(2,86),(2,87),(2,88),(2,89),(2,90),(2,91),(2,92),
 (2,100),(2,101),(2,102),(2,103),
 (2,110),(2,111),(2,112),(2,113),(2,114),(2,115),
-(2,120),(2,121),(2,122),
+(2,120),(2,121),(2,122),(2,123),
 -- 导航配置（发布权限仅超级管理员）
 (2,130),(2,131),(2,132),(2,133),(2,135),(2,136),(2,137),
 -- 运营中心
