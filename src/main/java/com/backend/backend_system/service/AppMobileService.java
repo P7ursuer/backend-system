@@ -452,6 +452,14 @@ public class AppMobileService {
         if (!StringUtils.hasText(orderNo)) {
             throw new AppApiException(400, "订单号不能为空", "ORDER_NO_REQUIRED");
         }
+        // 提前给出 App 能直接展示的文案，避免落到 PaymentService 的通用业务异常（App 端会显示成"服务器内部错误"）
+        ParkingOrder order = orderMapper.findByOrderNo(orderNo);
+        if (order == null) {
+            throw new AppApiException(404, "订单不存在，请确认车牌与订单号", "ORDER_NOT_FOUND");
+        }
+        if (!"PAID".equals(order.getPayStatus()) && order.getExitTime() == null) {
+            throw new AppApiException(409, "车辆尚未出场，出场结算后才能缴纳停车费", "ORDER_NOT_SETTLED");
+        }
         return toOrderDto(paymentService.pay(orderNo, payChannel));
     }
 
