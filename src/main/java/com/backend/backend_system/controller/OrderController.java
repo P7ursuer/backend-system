@@ -60,4 +60,16 @@ public class OrderController {
     public Result<ParkingOrder> exit(@PathVariable Long id) {
         return Result.ok(accessRecordService.checkOut(id));
     }
+
+    /** 订单减免：后台对未支付订单设置优惠金额，实付 = 应付 - 减免 */
+    @PostMapping("/{id}/discount")
+    @PreAuthorize("hasAuthority('order:supplement')")
+    public Result<ParkingOrder> discount(@PathVariable Long id,
+                                         @RequestBody java.util.Map<String, Object> body) {
+        java.math.BigDecimal amount = body == null || body.get("amount") == null
+                ? java.math.BigDecimal.ZERO
+                : new java.math.BigDecimal(String.valueOf(body.get("amount")));
+        String reason = body == null || body.get("reason") == null ? null : String.valueOf(body.get("reason"));
+        return Result.ok(orderService.applyDiscount(id, amount, reason));
+    }
 }

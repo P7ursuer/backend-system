@@ -44,14 +44,29 @@ public interface ParkingOrderMapper {
             "ORDER BY entrance_time DESC LIMIT 1")
     ParkingOrder findUnpaidByPlate(String plateNo);
 
-    /** 查找某车场下该车牌尚未结算（未出场且未支付）的订单 */
+    /**
+     * 查找某车场下该车牌尚未出场的订单。
+     * 出场前预缴会把订单置为 PAID 但 exit_time 仍为空，因此这里不能过滤支付状态，
+     * 否则预缴车辆出场时找不到订单、无法结算放行。
+     */
     @Select("SELECT * FROM parking_order WHERE plate_no = #{plateNo} AND lot_id = #{lotId} " +
-            "AND pay_status = 'UNPAID' AND exit_time IS NULL ORDER BY entrance_time DESC LIMIT 1")
+            "AND exit_time IS NULL AND pay_status <> 'CANCELLED' ORDER BY entrance_time DESC LIMIT 1")
     ParkingOrder findOpenByPlateAndLot(@Param("plateNo") String plateNo, @Param("lotId") Long lotId);
 
     /** App 缴费页：按车牌查询最近订单 */
     @Select("SELECT * FROM parking_order WHERE plate_no = #{plateNo} ORDER BY entrance_time DESC LIMIT #{limit}")
     List<ParkingOrder> selectRecentByPlate(@Param("plateNo") String plateNo, @Param("limit") int limit);
+
+    /** 车辆仍在场内：最近一条未出场的订单（不论是否已预缴） */
+    @Select("SELECT * FROM parking_order WHERE plate_no = #{plateNo} AND exit_time IS NULL " +
+            "ORDER BY entrance_time DESC LIMIT 1")
+    ParkingOrder findRunningByPlate(String plateNo);
+
+    /** 后台减免：仅未支付订单可改优惠金额 */
+    @Update("UPDATE parking_order SET discount_amount = #{discountAmount}, pay_amount = #{payAmount}, " +
+            "remark = COALESCE(#{remark}, remark) WHERE id = #{id} AND pay_status = 'UNPAID'")
+    int updateDiscount(@Param("id") Long id, @Param("discountAmount") BigDecimal discountAmount,
+                       @Param("payAmount") BigDecimal payAmount, @Param("remark") String remark);
 
     @Insert("INSERT INTO parking_order (order_no, lot_id, plate_no, vehicle_id, entrance_time, exit_time, " +
             "parking_minutes, fee_amount, discount_amount, pay_amount, pay_status, pay_channel, pay_time, " +
@@ -70,7 +85,7 @@ public interface ParkingOrderMapper {
     @Update("UPDATE parking_order SET exit_time = #{exitTime}, parking_minutes = #{parkingMinutes}, " +
             "fee_amount = #{feeAmount}, discount_amount = #{discountAmount}, pay_amount = #{payAmount}, " +
             "pay_status = #{payStatus}, pay_channel = #{payChannel}, pay_time = #{payTime}, " +
-            "exit_device_id = #{exitDeviceId} WHERE id = #{id}")
+            "exit_device_id = #{exitDeviceId}, remark = #{remark} WHERE id = #{id}")
     int updateSettled(ParkingOrder order);
 
     @Update("UPDATE parking_order SET pay_status = 'PAID', pay_channel = #{payChannel}, pay_time = #{payTime}, " +

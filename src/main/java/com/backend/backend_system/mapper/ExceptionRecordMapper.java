@@ -31,8 +31,8 @@ public interface ExceptionRecordMapper {
     @Select("SELECT * FROM exception_record WHERE id = #{id}")
     ExceptionRecord findById(Long id);
 
-    @Insert("INSERT INTO exception_record (lot_id, plate_no, exception_type, description, handle_type, handle_status) " +
-            "VALUES (#{lotId}, #{plateNo}, #{exceptionType}, #{description}, #{handleType}, #{handleStatus})")
+    @Insert("INSERT INTO exception_record (lot_id, plate_no, exception_type, description, handle_type, handle_status, order_no) " +
+            "VALUES (#{lotId}, #{plateNo}, #{exceptionType}, #{description}, #{handleType}, #{handleStatus}, #{orderNo})")
     @Options(useGeneratedKeys = true, keyProperty = "id")
     int insert(ExceptionRecord record);
 
