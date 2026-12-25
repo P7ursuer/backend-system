@@ -21,7 +21,10 @@
     <div class="table-card">
       <div class="table-toolbar">
         <span class="page-title">退款管理</span>
-        <el-button v-perm="'refund:apply'" type="primary" @click="openApply">申请退款</el-button>
+        <div>
+          <el-button v-perm="'export:data'" :loading="exporting" @click="handleExport">导出</el-button>
+          <el-button v-perm="'refund:apply'" type="primary" @click="openApply">申请退款</el-button>
+        </div>
       </div>
 
       <el-table v-loading="loading" :data="list" border stripe>
@@ -119,12 +122,24 @@ import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useTable } from '@/composables/useTable'
 import { refundApply, refundApprove, refundList } from '@/api/fee'
+import { exportCsv } from '@/utils/download'
 import { fmtMoney, fmtTime } from '@/utils/format'
 
 const { list, total, loading, query, load, search, reset, handleSizeChange, handleCurrentChange } = useTable(
   refundList,
   { orderNo: '', status: '' }
 )
+
+const exporting = ref(false)
+
+async function handleExport() {
+  exporting.value = true
+  try {
+    await exportCsv('refund', { orderNo: query.orderNo, status: query.status }, '退款记录')
+  } finally {
+    exporting.value = false
+  }
+}
 
 const applyFormRef = ref()
 const applyDialog = reactive({ visible: false, saving: false })

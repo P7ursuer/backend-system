@@ -9,6 +9,7 @@
       </el-select>
       <el-button type="primary" @click="search">查询</el-button>
       <el-button @click="reset">重置</el-button>
+      <el-button v-perm="'export:data'" :loading="exporting" @click="handleExport">导出</el-button>
     </div>
 
     <div class="table-card">
@@ -81,11 +82,26 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { appUserList, appUserStatus } from '@/api/operation'
+import { exportCsv } from '@/utils/download'
 
 const loading = ref(false)
+const exporting = ref(false)
 const rows = ref([])
 const total = ref(0)
 const query = reactive({ username: '', phone: '', status: null, page: 1, pageSize: 20 })
+
+async function handleExport() {
+  exporting.value = true
+  try {
+    await exportCsv(
+      'app-user',
+      { username: query.username, phone: query.phone, status: query.status === null ? '' : query.status },
+      '车主账号'
+    )
+  } finally {
+    exporting.value = false
+  }
+}
 
 function loginMethodText(method) {
   if (method === 'WECHAT') return '微信'

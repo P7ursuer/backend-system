@@ -18,7 +18,10 @@
     <div class="table-card">
       <div class="table-toolbar">
         <span class="page-title">车辆档案</span>
-        <el-button v-perm="'vehicle:add'" type="primary" @click="openCreate">新增车辆</el-button>
+        <div>
+          <el-button v-perm="'export:data'" :loading="exporting" @click="handleExport">导出</el-button>
+          <el-button v-perm="'vehicle:add'" type="primary" @click="openCreate">新增车辆</el-button>
+        </div>
       </div>
 
       <el-table v-loading="loading" :data="list" border stripe>
@@ -108,6 +111,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useTable } from '@/composables/useTable'
 import { vehicleCreate, vehicleDelete, vehicleGet, vehicleList, vehicleUpdate } from '@/api/vehicle'
 import { useDict } from '@/utils/dict'
+import { exportCsv } from '@/utils/download'
 import { fmtTime } from '@/utils/format'
 
 const { label, options } = useDict('vehicle_category')
@@ -119,6 +123,16 @@ const { list, total, loading, query, load, search, reset, handleSizeChange, hand
 )
 
 const formRef = ref()
+const exporting = ref(false)
+
+async function handleExport() {
+  exporting.value = true
+  try {
+    await exportCsv('vehicle', { plateNo: query.plateNo, vehicleCategory: query.vehicleCategory }, '车辆档案')
+  } finally {
+    exporting.value = false
+  }
+}
 const dialog = reactive({ visible: false, mode: 'create', title: '新增车辆', saving: false })
 const form = reactive({})
 

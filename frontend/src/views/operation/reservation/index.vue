@@ -13,6 +13,7 @@
       <el-input v-model="query.phone" placeholder="车主手机号" clearable style="width: 180px" @keyup.enter="search" />
       <el-button type="primary" @click="search">查询</el-button>
       <el-button @click="reset">重置</el-button>
+      <el-button v-perm="'export:data'" :loading="exporting" @click="handleExport">导出</el-button>
       <span class="text-muted">进行中预约由后台定时任务每分钟释放超时记录</span>
     </div>
 
@@ -65,13 +66,24 @@ import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useLotOptions } from '@/composables/useLotOptions'
 import { reservationCancel, reservationList } from '@/api/operation'
+import { exportCsv } from '@/utils/download'
 
 const { lots } = useLotOptions()
 
 const loading = ref(false)
+const exporting = ref(false)
 const rows = ref([])
 const total = ref(0)
 const query = reactive({ lotId: '', status: '', phone: '', page: 1, pageSize: 20 })
+
+async function handleExport() {
+  exporting.value = true
+  try {
+    await exportCsv('reservation', { lotId: query.lotId, status: query.status, phone: query.phone }, '车位预约')
+  } finally {
+    exporting.value = false
+  }
+}
 
 const statusText = (status) =>
   ({ ACTIVE: '进行中', ARRIVED: '已到达', CANCELLED: '已取消', EXPIRED: '已过期' }[status] || status)

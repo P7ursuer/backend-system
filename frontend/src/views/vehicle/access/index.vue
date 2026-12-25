@@ -22,6 +22,7 @@
     <div class="table-card">
       <div class="table-toolbar">
         <span class="page-title">进出记录</span>
+        <el-button v-perm="'export:data'" :loading="exporting" @click="handleExport">导出</el-button>
       </div>
 
       <el-table v-loading="loading" :data="list" border stripe>
@@ -87,11 +88,12 @@
 </template>
 
 <script setup>
-import { onMounted } from 'vue'
+import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useTable } from '@/composables/useTable'
 import { useLotOptions } from '@/composables/useLotOptions'
 import { accessRecordCorrect, accessRecordList } from '@/api/vehicle'
+import { exportCsv } from '@/utils/download'
 import { fmtTime } from '@/utils/format'
 
 const { lots, lotName } = useLotOptions()
@@ -100,6 +102,21 @@ const { list, total, loading, query, load, search, reset, handleSizeChange, hand
   accessRecordList,
   { plateNo: '', entranceExit: '', lotId: '' }
 )
+
+const exporting = ref(false)
+
+async function handleExport() {
+  exporting.value = true
+  try {
+    await exportCsv(
+      'access',
+      { plateNo: query.plateNo, entranceExit: query.entranceExit, lotId: query.lotId },
+      '进出记录'
+    )
+  } finally {
+    exporting.value = false
+  }
+}
 
 async function handleCorrect(row) {
   const { value } = await ElMessageBox.prompt(
