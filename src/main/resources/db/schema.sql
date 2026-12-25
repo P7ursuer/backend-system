@@ -462,6 +462,7 @@ CREATE TABLE payment_record (
     raw_data       TEXT          COMMENT '回调原文',
     create_time    DATETIME      DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
+    UNIQUE KEY uk_transaction_no (transaction_no),
     KEY idx_order_no (order_no)
 ) ENGINE=InnoDB COMMENT='支付流水';
 
@@ -558,6 +559,19 @@ CREATE TABLE app_user (
     UNIQUE KEY uk_username (username)
 ) ENGINE=InnoDB COMMENT='移动端车主账号';
 
+DROP TABLE IF EXISTS app_user_vehicle;
+CREATE TABLE app_user_vehicle (
+    id         BIGINT      NOT NULL AUTO_INCREMENT COMMENT '主键',
+    user_id    BIGINT      NOT NULL COMMENT '车主账号',
+    plate_no   VARCHAR(16) NOT NULL COMMENT '绑定车牌',
+    is_default TINYINT     NOT NULL DEFAULT 0 COMMENT '是否默认车牌 0否 1是',
+    create_time DATETIME   DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME   DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_plate_no (plate_no),
+    KEY idx_user_id (user_id)
+) ENGINE=InnoDB COMMENT='车主绑定车牌';
+
 DROP TABLE IF EXISTS app_session;
 CREATE TABLE app_session (
     token       VARCHAR(64) NOT NULL COMMENT '登录令牌',
@@ -593,6 +607,42 @@ CREATE TABLE space_reservation (
     KEY idx_user_time (user_id, created_at),
     KEY idx_space (space_id)
 ) ENGINE=InnoDB COMMENT='车位预约';
+
+DROP TABLE IF EXISTS app_notice;
+CREATE TABLE app_notice (
+    id          BIGINT      NOT NULL AUTO_INCREMENT COMMENT '主键',
+    user_id     BIGINT      NOT NULL COMMENT '车主账号',
+    notice_type VARCHAR(32) NOT NULL COMMENT '类型 PAY_SUCCESS/RESERVATION_EXPIRED/MONTHLY_EXPIRING/REFUND/INVOICE/SYSTEM',
+    title       VARCHAR(128) NOT NULL COMMENT '标题',
+    content     VARCHAR(512) DEFAULT NULL COMMENT '正文',
+    related_no  VARCHAR(64) DEFAULT NULL COMMENT '关联单号',
+    read_flag   TINYINT     NOT NULL DEFAULT 0 COMMENT '是否已读 0未读 1已读',
+    create_time DATETIME    DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_user_read (user_id, read_flag),
+    KEY idx_user_time (user_id, create_time)
+) ENGINE=InnoDB COMMENT='App 站内消息';
+
+DROP TABLE IF EXISTS invoice_request;
+CREATE TABLE invoice_request (
+    id          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    user_id     BIGINT       NOT NULL COMMENT '车主账号',
+    order_no    VARCHAR(64)  NOT NULL COMMENT '订单号',
+    plate_no    VARCHAR(16)  DEFAULT NULL COMMENT '车牌号',
+    amount      DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '开票金额',
+    title_type  VARCHAR(16)  NOT NULL DEFAULT 'PERSONAL' COMMENT '抬头类型 PERSONAL个人/COMPANY单位',
+    title_name  VARCHAR(128) NOT NULL COMMENT '发票抬头',
+    tax_no      VARCHAR(32)  DEFAULT NULL COMMENT '纳税人识别号',
+    email       VARCHAR(128) DEFAULT NULL COMMENT '接收邮箱',
+    status      VARCHAR(16)  NOT NULL DEFAULT 'PENDING' COMMENT '状态 PENDING待开票/ISSUED已开票/REJECTED已驳回',
+    remark      VARCHAR(255) DEFAULT NULL COMMENT '备注/驳回原因',
+    create_time DATETIME     DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME     DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_order_no (order_no),
+    KEY idx_user (user_id),
+    KEY idx_status (status)
+) ENGINE=InnoDB COMMENT='App 发票申请';
 
 -- ---------------------------------------------------------------------
 -- 8. 室内导航资产配置 (INDOOR)
