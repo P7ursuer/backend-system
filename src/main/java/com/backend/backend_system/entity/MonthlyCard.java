@@ -18,4 +18,6 @@ public class MonthlyCard extends BaseEntity {
     private LocalDateTime endTime;
     private BigDecimal price;
     private String status;
+    /** 自动续费 0关闭 1开启 */
+    private Integer autoRenew;
 }

@@ -3,6 +3,7 @@ package com.backend.backend_system.mapper;
 import com.backend.backend_system.entity.MonthlyCard;
 import org.apache.ibatis.annotations.*;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Mapper
@@ -28,18 +29,41 @@ public interface MonthlyCardMapper {
     MonthlyCard findById(Long id);
 
     @Select("SELECT * FROM monthly_card WHERE plate_no = #{plateNo} AND status = 'ACTIVE' " +
-            "AND end_time > NOW() ORDER BY id DESC LIMIT 1")
+            "AND (start_time IS NULL OR start_time <= NOW()) AND end_time > NOW() " +
+            "ORDER BY id DESC LIMIT 1")
     MonthlyCard findActiveByPlate(String plateNo);
 
-    @Insert("INSERT INTO monthly_card (vehicle_id, plate_no, card_type, lot_ids, start_time, end_time, price, status) " +
-            "VALUES (#{vehicleId}, #{plateNo}, #{cardType}, #{lotIds}, #{startTime}, #{endTime}, #{price}, #{status})")
+    @Insert("INSERT INTO monthly_card (vehicle_id, plate_no, card_type, lot_ids, start_time, end_time, price, status, auto_renew) " +
+            "VALUES (#{vehicleId}, #{plateNo}, #{cardType}, #{lotIds}, #{startTime}, #{endTime}, #{price}, #{status}, #{autoRenew})")
     @Options(useGeneratedKeys = true, keyProperty = "id")
     int insert(MonthlyCard card);
 
     @Update("UPDATE monthly_card SET plate_no = #{plateNo}, card_type = #{cardType}, lot_ids = #{lotIds}, " +
-            "start_time = #{startTime}, end_time = #{endTime}, price = #{price}, status = #{status} WHERE id = #{id}")
+            "start_time = #{startTime}, end_time = #{endTime}, price = #{price}, status = #{status}, " +
+            "auto_renew = #{autoRenew} WHERE id = #{id}")
     int update(MonthlyCard card);
 
     @Delete("DELETE FROM monthly_card WHERE id = #{id}")
     int deleteById(Long id);
+
+    // ------------------------------------------------------------ 续费与到期
+
+    /** 开启自动续费且到期时间落在续费窗口内的月卡 */
+    @Select("SELECT * FROM monthly_card WHERE status = 'ACTIVE' AND auto_renew = 1 " +
+            "AND end_time IS NOT NULL AND end_time BETWEEN #{earliest} AND #{deadline} ORDER BY end_time ASC")
+    List<MonthlyCard> selectAutoRenewDue(@Param("earliest") LocalDateTime earliest,
+                                         @Param("deadline") LocalDateTime deadline);
+
+    /** 延长期限：以原到期时间做乐观校验，避免并发重复续费把期限叠加两次 */
+    @Update("UPDATE monthly_card SET end_time = #{newEnd}, status = 'ACTIVE' WHERE id = #{id} " +
+            "AND (end_time = #{oldEnd} OR (end_time IS NULL AND #{oldEnd} IS NULL))")
+    int extendEndTime(@Param("id") Long id, @Param("oldEnd") LocalDateTime oldEnd,
+                      @Param("newEnd") LocalDateTime newEnd);
+
+    @Update("UPDATE monthly_card SET status = 'EXPIRED' " +
+            "WHERE status = 'ACTIVE' AND end_time IS NOT NULL AND end_time <= #{now}")
+    int expireOverdue(@Param("now") LocalDateTime now);
+
+    @Update("UPDATE monthly_card SET auto_renew = #{enabled} WHERE id = #{id}")
+    int updateAutoRenew(@Param("id") Long id, @Param("enabled") Integer enabled);
 }

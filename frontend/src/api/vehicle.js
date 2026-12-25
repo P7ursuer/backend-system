@@ -19,6 +19,15 @@ export const monthlyCardGet = (id) => request.get(`/api/monthly-card/${id}`)
 export const monthlyCardCreate = (data) => request.post('/api/monthly-card', data)
 export const monthlyCardUpdate = (data) => request.put('/api/monthly-card', data)
 export const monthlyCardDelete = (id) => request.delete(`/api/monthly-card/${id}`)
+export const monthlyCardRenew = (id) => request.post(`/api/monthly-card/${id}/renew`)
+export const monthlyCardAutoRenew = (id, enabled) =>
+  request.put(`/api/monthly-card/${id}/auto-renew`, null, { params: { enabled } })
+export const monthlyCardScan = () => request.post('/api/monthly-card/renew/scan')
+export const monthlyCardRenewRecordList = (params) =>
+  request.get('/api/monthly-card/renew/records', { params })
+export const monthlyCardReminderList = (params) => request.get('/api/monthly-card/reminders/list', { params })
+export const monthlyCardReminderUnread = () => request.get('/api/monthly-card/reminders/unread-count')
+export const monthlyCardReminderHandle = (id) => request.put(`/api/monthly-card/reminders/${id}/handle`)
 
 // ---------------- 进出记录 ----------------
 export const accessRecordList = (params) => request.get('/api/access-record/list', { params })

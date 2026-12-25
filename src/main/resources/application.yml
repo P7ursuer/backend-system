@@ -50,6 +50,17 @@ app:
   # 楼层平面图等上传文件的本地目录，通过 /files/** 访问
   upload-dir: uploads
 
+# 月租卡续费与到期提醒
+monthly:
+  renew:
+    # 到期前多少天触发自动续费（仅对开启自动续费的月卡生效）
+    ahead-days: 3
+    # 自动续费的扣费渠道
+    channel: WECHAT
+  remind:
+    # 到期前多少天开始生成提醒
+    days: 7
+
 # 接口文档：/v3/api-docs 与 /swagger-ui.html
 springdoc:
   api-docs:
