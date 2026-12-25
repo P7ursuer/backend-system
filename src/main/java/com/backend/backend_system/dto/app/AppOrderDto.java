@@ -20,6 +20,8 @@ public class AppOrderDto {
     private Long exitTime;
     private int parkingMinutes;
     private BigDecimal feeAmount;
+    /** 后台减免金额 */
+    private BigDecimal discountAmount;
     private BigDecimal payAmount;
     private String payStatus;
     private String payChannel;

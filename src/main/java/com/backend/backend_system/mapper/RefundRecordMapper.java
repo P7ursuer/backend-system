@@ -33,6 +33,19 @@ public interface RefundRecordMapper {
     @Select("SELECT * FROM refund_record WHERE id = #{id}")
     RefundRecord findById(Long id);
 
+    /** 同一订单最近一条退款申请，用于 App 重复提交校验 */
+    @Select("SELECT * FROM refund_record WHERE order_no = #{orderNo} ORDER BY id DESC LIMIT 1")
+    RefundRecord findLatestByOrderNo(String orderNo);
+
+    /** App「我的退款」：按车主绑定车牌反查订单对应的退款单 */
+    @Select("<script>" +
+            "SELECT r.* FROM refund_record r JOIN parking_order o ON r.order_no = o.order_no " +
+            "WHERE o.plate_no IN " +
+            "<foreach collection='plates' item='plate' open='(' separator=',' close=')'>#{plate}</foreach>" +
+            " ORDER BY r.id DESC LIMIT #{limit}" +
+            "</script>")
+    List<RefundRecord> selectByPlates(@Param("plates") List<String> plates, @Param("limit") int limit);
+
     @Insert("INSERT INTO refund_record (order_no, refund_no, amount, reason, status, apply_by) " +
             "VALUES (#{orderNo}, #{refundNo}, #{amount}, #{reason}, #{status}, #{applyBy})")
     @Options(useGeneratedKeys = true, keyProperty = "id")

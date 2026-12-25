@@ -148,18 +148,166 @@ public class AppMobileController {
         return appMobileService.enterParking(authorization, id, plateNo);
     }
 
-    /** 停车缴费：按车牌查询最近订单 */
-    @GetMapping("/orders")
-    public Map<String, Object> orders(@RequestParam String plateNo) {
-        return appMobileService.orders(plateNo);
+    /** 我的绑定车牌 */
+    @GetMapping("/vehicles")
+    public java.util.List<AppVehicleDto> vehicles(
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        return appMobileService.vehicles(authorization);
     }
 
-    /** 停车缴费：在线支付已结算订单 */
-    @PostMapping("/orders/{orderNo}/pay")
-    public AppOrderDto pay(
+    /** 绑定车牌（一个车牌只能绑定一个账号） */
+    @PostMapping("/vehicles")
+    public AppVehicleDto bindVehicle(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestBody(required = false) Map<String, String> body) {
+        String plateNo = body == null ? null : body.get("plateNo");
+        return appMobileService.bindVehicle(authorization, plateNo);
+    }
+
+    /** 解绑车牌：删除默认车牌后自动把剩余第一个设为默认 */
+    @DeleteMapping("/vehicles/{id}")
+    public void unbindVehicle(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @PathVariable Long id) {
+        appMobileService.unbindVehicle(authorization, id);
+    }
+
+    // ---------------------------------------------------------------- 我的月卡
+
+    /** 我的月卡列表 + 开卡价格 */
+    @GetMapping("/monthly-cards")
+    public Map<String, Object> monthlyCards(
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("cards", appMobileService.monthlyCards(authorization));
+        data.put("prices", appMobileService.monthlyCardPrices());
+        return data;
+    }
+
+    /** 自助开卡：cardType=MONTH/YEAR */
+    @PostMapping("/monthly-cards")
+    public AppMonthlyCardDto openMonthlyCard(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestBody(required = false) Map<String, String> body) {
+        String plateNo = body == null ? null : body.get("plateNo");
+        String cardType = body == null ? null : body.get("cardType");
+        return appMobileService.openMonthlyCard(authorization, plateNo, cardType);
+    }
+
+    /** 自助续费一个周期 */
+    @PostMapping("/monthly-cards/{id}/renew")
+    public AppMonthlyCardDto renewMonthlyCard(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @PathVariable Long id) {
+        return appMobileService.renewMonthlyCard(authorization, id);
+    }
+
+    /** 开启/关闭自动续费 */
+    @PostMapping("/monthly-cards/{id}/auto-renew")
+    public AppMonthlyCardDto autoRenew(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @PathVariable Long id,
+            @RequestBody(required = false) Map<String, Object> body) {
+        boolean enabled = body != null && Boolean.parseBoolean(String.valueOf(body.get("enabled")));
+        return appMobileService.setMonthlyCardAutoRenew(authorization, id, enabled);
+    }
+
+    // ---------------------------------------------------------------- 反向寻车 / 预缴
+
+    /** 车辆当前是否在场及停放车位（反向寻车） */
+    @GetMapping("/parking/current")
+    public AppCurrentParkingDto currentParking(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestParam String plateNo) {
+        return appMobileService.currentParking(authorization, plateNo);
+    }
+
+    /** 出场前费用试算 */
+    @GetMapping("/orders/{orderNo}/quote")
+    public AppFeeQuoteDto quote(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @PathVariable String orderNo) {
+        return appMobileService.quoteFee(authorization, orderNo);
+    }
+
+    /** 出场前预缴 */
+    @PostMapping("/orders/{orderNo}/prepay")
+    public AppOrderDto prepay(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
             @PathVariable String orderNo,
             @RequestBody(required = false) Map<String, String> body) {
         String channel = body == null ? null : body.get("channel");
-        return appMobileService.payOrder(orderNo, channel);
+        return appMobileService.prepay(authorization, orderNo, channel);
+    }
+
+    // ---------------------------------------------------------------- 站内消息
+
+    @GetMapping("/notices")
+    public Map<String, Object> notices(
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        return appMobileService.notices(authorization);
+    }
+
+    @PostMapping("/notices/{id}/read")
+    public void readNotice(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @PathVariable Long id) {
+        appMobileService.readNotice(authorization, id);
+    }
+
+    @PostMapping("/notices/read-all")
+    public void readAllNotices(
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        appMobileService.readAllNotices(authorization);
+    }
+
+    // ---------------------------------------------------------------- 发票与退款
+
+    @GetMapping("/invoices")
+    public java.util.List<AppInvoiceDto> invoices(
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        return appMobileService.invoices(authorization);
+    }
+
+    /** 申请开票：一个订单只能申请一次 */
+    @PostMapping("/invoices")
+    public AppInvoiceDto applyInvoice(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestBody(required = false) Map<String, String> body) {
+        return appMobileService.applyInvoice(authorization, body);
+    }
+
+    @GetMapping("/refunds")
+    public java.util.List<AppRefundDto> refunds(
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        return appMobileService.refunds(authorization);
+    }
+
+    /** 申请退款：已支付订单，等待后台审批 */
+    @PostMapping("/refunds")
+    public AppRefundDto applyRefund(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestBody(required = false) Map<String, String> body) {
+        String orderNo = body == null ? null : body.get("orderNo");
+        String reason = body == null ? null : body.get("reason");
+        return appMobileService.applyRefund(authorization, orderNo, reason);
+    }
+
+    /** 停车缴费：按车牌查询最近订单（必须登录且车牌归属当前账号） */
+    @GetMapping("/orders")
+    public Map<String, Object> orders(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @RequestParam String plateNo) {
+        return appMobileService.orders(authorization, plateNo);
+    }
+
+    /** 停车缴费：在线支付已结算订单（必须登录且车牌归属当前账号） */
+    @PostMapping("/orders/{orderNo}/pay")
+    public AppOrderDto pay(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @PathVariable String orderNo,
+            @RequestBody(required = false) Map<String, String> body) {
+        String channel = body == null ? null : body.get("channel");
+        return appMobileService.payOrder(authorization, orderNo, channel);
     }
 }

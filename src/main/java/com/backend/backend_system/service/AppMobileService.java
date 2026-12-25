@@ -14,6 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.*;
@@ -45,6 +47,7 @@ public class AppMobileService {
 
     private final AppUserMapper appUserMapper;
     private final AppSessionMapper appSessionMapper;
+    private final AppUserVehicleMapper appUserVehicleMapper;
     private final SpaceReservationMapper reservationMapper;
     private final ParkingLotMapper lotMapper;
     private final ParkingAreaMapper areaMapper;
@@ -56,9 +59,25 @@ public class AppMobileService {
     private final AccessRecordService accessRecordService;
     private final PasswordEncoder passwordEncoder;
     private final CaptchaService captchaService;
+    private final MonthlyCardMapper monthlyCardMapper;
+    private final MonthlyCardRenewService monthlyCardRenewService;
+    private final MonthlyCardService monthlyCardService;
+    private final SysConfigMapper sysConfigMapper;
+    private final AppNoticeMapper appNoticeMapper;
+    private final InvoiceRequestMapper invoiceRequestMapper;
+    private final RefundRecordMapper refundRecordMapper;
+    private final FeeRuleMapper feeRuleMapper;
+    private final VehicleMapper vehicleMapper;
+    private final FeeCalculator feeCalculator;
 
     /** App 端可用的在线支付渠道 */
     private static final Set<String> APP_PAY_CHANNELS = Set.of("WECHAT", "ALIPAY");
+
+    /** 预缴后允许离场的宽限时长（分钟），与 OrderService 出场结算口径保持一致 */
+    private static final int PREPAY_GRACE_MINUTES = 15;
+
+    /** 消息中心单次最多下发条数 */
+    private static final int NOTICE_LIMIT = 50;
 
     // ---------------------------------------------------------------- 登录鉴权
 
@@ -302,6 +321,7 @@ public class AppMobileService {
         data.put("reservations", reservationMapper.selectByUser(user.getId(), RESERVATION_HISTORY_LIMIT).stream()
                 .map(this::toReservationDto)
                 .toList());
+        data.put("unreadNotices", appNoticeMapper.countUnread(user.getId()));
         return data;
     }
 
@@ -350,6 +370,8 @@ public class AppMobileService {
     public AppEntryResult enterParking(String authorization, String reservationId, String plateNo) {
         AppUser user = requireUser(authorization);
         String plate = normalizePlate(plateNo);
+        // 车牌归属校验：已绑定其他账号的车牌不允许替其建单占位
+        bindOrVerifyPlate(user, plate);
         SpaceReservation reservation = reservationMapper.findById(reservationId);
         if (reservation == null) {
             throw new AppApiException(404, "预约不存在", "RESERVATION_NOT_FOUND");
@@ -431,9 +453,45 @@ public class AppMobileService {
 
     // ---------------------------------------------------------------- 订单与缴费
 
-    /** 按车牌查询最近订单，供 App 缴费页展示 */
-    public Map<String, Object> orders(String plateNo) {
+    /** 我的绑定车牌 */
+    public List<AppVehicleDto> vehicles(String authorization) {
+        AppUser user = requireUser(authorization);
+        return appUserVehicleMapper.selectByUser(user.getId()).stream()
+                .map(this::toVehicleDto)
+                .toList();
+    }
+
+    /**
+     * 绑定车牌：一个车牌只允许绑定一个账号。
+     * 用于「我的车辆」管理，也用于未通过预约入场、直接查询缴费的车主。
+     */
+    public AppVehicleDto bindVehicle(String authorization, String plateNo) {
+        AppUser user = requireUser(authorization);
+        AppUserVehicle vehicle = bindOrVerifyPlate(user, normalizePlate(plateNo));
+        return toVehicleDto(vehicle);
+    }
+
+    /** 解绑车牌：删除默认车牌后自动把剩余的第一个设为默认 */
+    public void unbindVehicle(String authorization, Long vehicleId) {
+        AppUser user = requireUser(authorization);
+        AppUserVehicle target = appUserVehicleMapper.selectByUser(user.getId()).stream()
+                .filter(v -> Objects.equals(v.getId(), vehicleId))
+                .findFirst()
+                .orElseThrow(() -> new AppApiException(404, "未找到该绑定车牌", "VEHICLE_NOT_FOUND"));
+        if (appUserVehicleMapper.deleteByIdAndUser(vehicleId, user.getId()) == 0) {
+            throw new AppApiException(404, "未找到该绑定车牌", "VEHICLE_NOT_FOUND");
+        }
+        if (target.getIsDefault() != null && target.getIsDefault() == 1) {
+            appUserVehicleMapper.selectByUser(user.getId()).stream().findFirst()
+                    .ifPresent(v -> appUserVehicleMapper.updateDefault(v.getId(), 1));
+        }
+    }
+
+    /** 按车牌查询最近订单，供 App 缴费页展示；必须登录且车牌归属当前账号 */
+    public Map<String, Object> orders(String authorization, String plateNo) {
+        AppUser user = requireUser(authorization);
         String plate = normalizePlate(plateNo);
+        bindOrVerifyPlate(user, plate);
         List<AppOrderDto> orders = orderMapper.selectRecentByPlate(plate, 50).stream()
                 .map(this::toOrderDto)
                 .toList();
@@ -444,7 +502,8 @@ public class AppMobileService {
     }
 
     /** App 在线支付：仅支持微信/支付宝，已结算未支付订单可直接收款 */
-    public AppOrderDto payOrder(String orderNo, String channel) {
+    public AppOrderDto payOrder(String authorization, String orderNo, String channel) {
+        AppUser user = requireUser(authorization);
         String payChannel = StringUtils.hasText(channel) ? channel.trim().toUpperCase() : "WECHAT";
         if (!APP_PAY_CHANNELS.contains(payChannel)) {
             throw new AppApiException(400, "不支持的支付渠道", "INVALID_PAY_CHANNEL");
@@ -457,10 +516,475 @@ public class AppMobileService {
         if (order == null) {
             throw new AppApiException(404, "订单不存在，请确认车牌与订单号", "ORDER_NOT_FOUND");
         }
+        bindOrVerifyPlate(user, normalizePlate(order.getPlateNo()));
         if (!"PAID".equals(order.getPayStatus()) && order.getExitTime() == null) {
             throw new AppApiException(409, "车辆尚未出场，出场结算后才能缴纳停车费", "ORDER_NOT_SETTLED");
         }
-        return toOrderDto(paymentService.pay(orderNo, payChannel));
+        if (!paymentService.isSandboxEnabled()) {
+            throw new AppApiException(409, "在线支付通道未开通，请到人工窗口缴费", "PAY_CHANNEL_DISABLED");
+        }
+        ParkingOrder paid = paymentService.payFromApp(orderNo, payChannel);
+        pushNotice(user, "PAY_SUCCESS", "支付成功",
+                "车牌 " + paid.getPlateNo() + " 停车费已支付 ￥"
+                        + (paid.getPayAmount() == null ? "0.00" : paid.getPayAmount()),
+                paid.getOrderNo());
+        return toOrderDto(paid);
+    }
+
+    // ---------------------------------------------------------------- 我的月卡
+
+    /** 我的月卡：仅返回当前账号已绑定车牌名下的月卡 */
+    public List<AppMonthlyCardDto> monthlyCards(String authorization) {
+        AppUser user = requireUser(authorization);
+        List<String> plates = appUserVehicleMapper.selectByUser(user.getId()).stream()
+                .map(AppUserVehicle::getPlateNo)
+                .toList();
+        if (plates.isEmpty()) {
+            return List.of();
+        }
+        return monthlyCardMapper.selectByPlates(plates).stream().map(this::toMonthlyCardDto).toList();
+    }
+
+    /** 月卡价格：读取 sys_config，缺省按月 200 元、按年 2000 元 */
+    public Map<String, Object> monthlyCardPrices() {
+        Map<String, Object> prices = new LinkedHashMap<>();
+        prices.put("monthPrice", configPrice("monthly.card.price.month", new BigDecimal("200")));
+        prices.put("yearPrice", configPrice("monthly.card.price.year", new BigDecimal("2000")));
+        return prices;
+    }
+
+    /** App 自助开卡：按月/按年购买，立即生效一个周期 */
+    @Transactional
+    public AppMonthlyCardDto openMonthlyCard(String authorization, String plateNo, String cardType) {
+        AppUser user = requireUser(authorization);
+        String plate = normalizePlate(plateNo);
+        bindOrVerifyPlate(user, plate);
+        if (!paymentService.isSandboxEnabled()) {
+            throw new AppApiException(409, "在线支付通道未开通，请到人工窗口办理月卡", "PAY_CHANNEL_DISABLED");
+        }
+        if (monthlyCardMapper.findActiveByPlate(plate) != null) {
+            throw new AppApiException(409, "该车牌已有生效中的月卡，可直接续费", "MONTHLY_CARD_EXISTS");
+        }
+        String type = "YEAR".equalsIgnoreCase(cardType) ? "YEAR" : "MONTH";
+        BigDecimal price = configPrice(
+                "YEAR".equals(type) ? "monthly.card.price.year" : "monthly.card.price.month",
+                "YEAR".equals(type) ? new BigDecimal("2000") : new BigDecimal("200"));
+
+        LocalDateTime now = LocalDateTime.now();
+        MonthlyCard card = new MonthlyCard();
+        card.setPlateNo(plate);
+        card.setCardType(type);
+        card.setStartTime(now);
+        card.setEndTime("YEAR".equals(type) ? now.plusYears(1) : now.plusMonths(1));
+        card.setPrice(price);
+        card.setStatus("ACTIVE");
+        card.setAutoRenew(0);
+        monthlyCardMapper.insert(card);
+        monthlyCardMapper.updateAutoRenew(card.getId(), 0);
+        pushNotice(user, "MONTHLY_CARD", "月卡开通成功",
+                plate + ("YEAR".equals(type) ? " 年卡" : " 月卡") + "已生效，到期时间 "
+                        + card.getEndTime().toLocalDate(), String.valueOf(card.getId()));
+        return toMonthlyCardDto(monthlyCardMapper.findById(card.getId()));
+    }
+
+    /** App 自助续费：按卡类型延长一个周期 */
+    public AppMonthlyCardDto renewMonthlyCard(String authorization, Long cardId) {
+        AppUser user = requireUser(authorization);
+        MonthlyCard card = requireOwnedCard(user, cardId);
+        if (!paymentService.isSandboxEnabled()) {
+            throw new AppApiException(409, "在线支付通道未开通，请到人工窗口续费", "PAY_CHANNEL_DISABLED");
+        }
+        monthlyCardRenewService.renew(card.getId(), "APP");
+        syncMonthlyCardPrice(card);
+        pushNotice(user, "MONTHLY_CARD", "月卡续费成功",
+                card.getPlateNo() + " 月卡已续费一个周期", String.valueOf(card.getId()) + "-" + System.currentTimeMillis());
+        return toMonthlyCardDto(monthlyCardMapper.findById(card.getId()));
+    }
+
+    /** 开启/关闭自动续费 */
+    public AppMonthlyCardDto setMonthlyCardAutoRenew(String authorization, Long cardId, boolean enabled) {
+        AppUser user = requireUser(authorization);
+        MonthlyCard card = requireOwnedCard(user, cardId);
+        monthlyCardMapper.updateAutoRenew(card.getId(), enabled ? 1 : 0);
+        return toMonthlyCardDto(monthlyCardMapper.findById(card.getId()));
+    }
+
+    private MonthlyCard requireOwnedCard(AppUser user, Long cardId) {
+        MonthlyCard card = monthlyCardMapper.findById(cardId);
+        if (card == null) {
+            throw new AppApiException(404, "月卡不存在", "MONTHLY_CARD_NOT_FOUND");
+        }
+        AppUserVehicle binding = appUserVehicleMapper.findByPlate(card.getPlateNo());
+        if (binding == null || !Objects.equals(binding.getUserId(), user.getId())) {
+            throw new AppApiException(403, "无权操作该月卡", "FORBIDDEN", ResultCode.NO_PERMISSION.getCode());
+        }
+        return card;
+    }
+
+    /** 续费时如果后台调过价，续费记录金额按月卡当前价格落库，保持一致 */
+    private void syncMonthlyCardPrice(MonthlyCard card) {
+        if (card == null || card.getPrice() != null) {
+            return;
+        }
+        BigDecimal price = configPrice("YEAR".equals(card.getCardType())
+                ? "monthly.card.price.year" : "monthly.card.price.month",
+                "YEAR".equals(card.getCardType()) ? new BigDecimal("2000") : new BigDecimal("200"));
+        card.setPrice(price);
+        monthlyCardMapper.update(card);
+    }
+
+    // ---------------------------------------------------------------- 反向寻车 / 出场前查费
+
+    /** 车辆当前是否在场、停在哪个车位，以及按当前时间预估的费用 */
+    public AppCurrentParkingDto currentParking(String authorization, String plateNo) {
+        AppUser user = requireUser(authorization);
+        String plate = normalizePlate(plateNo);
+        bindOrVerifyPlate(user, plate);
+        ParkingOrder order = orderMapper.findRunningByPlate(plate);
+        if (order == null) {
+            return new AppCurrentParkingDto(false, null, plate, null, null, null, null, null, null,
+                    null, 0, BigDecimal.ZERO, BigDecimal.ZERO, "NONE");
+        }
+        ParkingSpace space = spaceMapper.selectByOccupiedPlate(plate);
+        ParkingLot lot = order.getLotId() == null ? null : lotMapper.findById(order.getLotId());
+        ParkingArea area = space == null || space.getAreaId() == null ? null : areaMapper.findById(space.getAreaId());
+        String lotCode = lot == null || !StringUtils.hasText(lot.getLotCode())
+                ? "" : lot.getLotCode();
+        String floorId = area == null ? "" : floorCode(area);
+        String spotNo = space == null ? null : space.getSpaceNo();
+        BigDecimal fee = currentFee(order, plate);
+        BigDecimal paid = "PAID".equals(order.getPayStatus()) && order.getPayAmount() != null
+                ? order.getPayAmount() : BigDecimal.ZERO;
+        return new AppCurrentParkingDto(
+                true,
+                order.getOrderNo(),
+                plate,
+                lotCode,
+                lot == null ? null : lot.getLotName(),
+                floorId,
+                area == null ? null : floorName(area),
+                space == null ? null : spotId(lotCode, floorId, spotNo),
+                spotNo,
+                order.getEntranceTime() == null ? null : toMillis(order.getEntranceTime()),
+                order.getEntranceTime() == null ? 0
+                        : (long) Math.ceil(Duration.between(order.getEntranceTime(), LocalDateTime.now()).toSeconds() / 60.0),
+                fee.compareTo(paid) > 0 ? fee.subtract(paid) : BigDecimal.ZERO,
+                paid,
+                order.getPayStatus());
+    }
+
+    /** 出场前费用试算 */
+    public AppFeeQuoteDto quoteFee(String authorization, String orderNo) {
+        AppUser user = requireUser(authorization);
+        ParkingOrder order = requireOwnedOrder(user, orderNo);
+        BigDecimal fee = currentFee(order, normalizePlate(order.getPlateNo()));
+        boolean prepaid = "PAID".equals(order.getPayStatus());
+        BigDecimal paid = prepaid && order.getPayAmount() != null ? order.getPayAmount() : BigDecimal.ZERO;
+        return new AppFeeQuoteDto(order.getOrderNo(), order.getPlateNo(),
+                lotName(order.getLotId()), toMillis(order.getEntranceTime()),
+                order.getEntranceTime() == null ? 0
+                        : (long) Math.ceil(Duration.between(order.getEntranceTime(), LocalDateTime.now()).toSeconds() / 60.0),
+                fee,
+                monthlyCardService.covers(order.getPlateNo(), order.getLotId()),
+                prepaid, paid);
+    }
+
+    /**
+     * 出场前预缴：按当前预估费用收款并置为已支付，出场时按实际时长结算，
+     * 预缴足够且限时离场直接放行，超出部分在出场时补缴差额。
+     */
+    public AppOrderDto prepay(String authorization, String orderNo, String channel) {
+        AppUser user = requireUser(authorization);
+        String payChannel = StringUtils.hasText(channel) ? channel.trim().toUpperCase() : "WECHAT";
+        if (!APP_PAY_CHANNELS.contains(payChannel)) {
+            throw new AppApiException(400, "不支持的支付渠道", "INVALID_PAY_CHANNEL");
+        }
+        ParkingOrder order = requireOwnedOrder(user, orderNo);
+        if (order.getExitTime() != null) {
+            throw new AppApiException(409, "车辆已出场，请直接支付停车账单", "ORDER_SETTLED");
+        }
+        if ("PAID".equals(order.getPayStatus())) {
+            return toOrderDto(order);
+        }
+        if (!paymentService.isSandboxEnabled()) {
+            throw new AppApiException(409, "在线支付通道未开通，请到人工窗口缴费", "PAY_CHANNEL_DISABLED");
+        }
+        BigDecimal fee = currentFee(order, normalizePlate(order.getPlateNo()));
+        ParkingOrder updated = paymentService.prepay(orderNo, payChannel, fee);
+        pushNotice(user, "PAY_SUCCESS", "预缴成功",
+                "车牌 " + order.getPlateNo() + " 预缴停车费 ￥" + fee.setScale(2, RoundingMode.HALF_UP)
+                        + "，请于缴费后 " + PREPAY_GRACE_MINUTES + " 分钟内离场", orderNo);
+        return toOrderDto(updated);
+    }
+
+    private ParkingOrder requireOwnedOrder(AppUser user, String orderNo) {
+        if (!StringUtils.hasText(orderNo)) {
+            throw new AppApiException(400, "订单号不能为空", "ORDER_NO_REQUIRED");
+        }
+        ParkingOrder order = orderMapper.findByOrderNo(orderNo);
+        if (order == null) {
+            throw new AppApiException(404, "订单不存在，请确认车牌与订单号", "ORDER_NOT_FOUND");
+        }
+        AppUserVehicle binding = appUserVehicleMapper.findByPlate(normalizePlate(order.getPlateNo()));
+        if (binding == null || !Objects.equals(binding.getUserId(), user.getId())) {
+            throw new AppApiException(403, "该车牌不属于当前账号，无法操作", "PLATE_BOUND_OTHER",
+                    ResultCode.NO_PERMISSION.getCode());
+        }
+        return order;
+    }
+
+    private BigDecimal currentFee(ParkingOrder order, String plate) {
+        if (order.getEntranceTime() == null || order.getLotId() == null) {
+            return BigDecimal.ZERO;
+        }
+        if (monthlyCardService.covers(plate, order.getLotId())) {
+            return BigDecimal.ZERO;
+        }
+        FeeRule rule = resolveFeeRule(plate, order.getLotId());
+        return rule == null ? BigDecimal.ZERO
+                : feeCalculator.calculate(rule, order.getEntranceTime(), LocalDateTime.now());
+    }
+
+    /** 车类规则优先，其次临停规则（与出场结算口径一致） */
+    private FeeRule resolveFeeRule(String plate, Long lotId) {
+        Vehicle vehicle = vehicleMapper.findByPlate(plate);
+        if (vehicle != null && StringUtils.hasText(vehicle.getVehicleCategory())
+                && !"TEMP".equals(vehicle.getVehicleCategory())) {
+            FeeRule rule = feeRuleMapper.findByLotAndCategory(lotId, vehicle.getVehicleCategory());
+            if (rule != null) {
+                return rule;
+            }
+        }
+        return feeRuleMapper.findByLotAndCategory(lotId, "TEMP");
+    }
+
+    private String lotName(Long lotId) {
+        if (lotId == null) {
+            return null;
+        }
+        ParkingLot lot = lotMapper.findById(lotId);
+        return lot == null ? null : lot.getLotName();
+    }
+
+    // ---------------------------------------------------------------- 站内消息
+
+    public Map<String, Object> notices(String authorization) {
+        AppUser user = requireUser(authorization);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("unread", appNoticeMapper.countUnread(user.getId()));
+        data.put("notices", appNoticeMapper.selectByUser(user.getId(), NOTICE_LIMIT).stream()
+                .map(this::toNoticeDto)
+                .toList());
+        return data;
+    }
+
+    public void readNotice(String authorization, Long noticeId) {
+        AppUser user = requireUser(authorization);
+        appNoticeMapper.markRead(noticeId, user.getId());
+    }
+
+    public void readAllNotices(String authorization) {
+        AppUser user = requireUser(authorization);
+        appNoticeMapper.markAllRead(user.getId());
+    }
+
+    // ---------------------------------------------------------------- 发票与退款
+
+    public List<AppInvoiceDto> invoices(String authorization) {
+        AppUser user = requireUser(authorization);
+        return invoiceRequestMapper.selectByUser(user.getId(), RESERVATION_HISTORY_LIMIT).stream()
+                .map(this::toInvoiceDto)
+                .toList();
+    }
+
+    /** 申请开票：仅已支付订单、一个订单只能申请一次 */
+    @Transactional
+    public AppInvoiceDto applyInvoice(String authorization, Map<String, String> body) {
+        AppUser user = requireUser(authorization);
+        Map<String, String> payload = body == null ? Map.of() : body;
+        ParkingOrder order = requireOwnedOrder(user, payload.get("orderNo"));
+        if (!"PAID".equals(order.getPayStatus())) {
+            throw new AppApiException(409, "仅已支付订单可申请开票", "ORDER_NOT_PAID");
+        }
+        String titleName = trimToNull(payload.get("titleName"));
+        if (titleName == null) {
+            throw new AppApiException(400, "请填写发票抬头", "INVOICE_TITLE_REQUIRED");
+        }
+        String titleType = "COMPANY".equalsIgnoreCase(payload.get("titleType")) ? "COMPANY" : "PERSONAL";
+        String taxNo = trimToNull(payload.get("taxNo"));
+        if ("COMPANY".equals(titleType) && taxNo == null) {
+            throw new AppApiException(400, "单位抬头需填写税号", "INVOICE_TAX_NO_REQUIRED");
+        }
+        if (invoiceRequestMapper.findByOrderNo(order.getOrderNo()) != null) {
+            throw new AppApiException(409, "该订单已提交过开票申请", "INVOICE_EXISTS");
+        }
+        InvoiceRequest request = new InvoiceRequest();
+        request.setUserId(user.getId());
+        request.setOrderNo(order.getOrderNo());
+        request.setPlateNo(order.getPlateNo());
+        request.setAmount(order.getPayAmount() == null ? BigDecimal.ZERO : order.getPayAmount());
+        request.setTitleType(titleType);
+        request.setTitleName(titleName);
+        request.setTaxNo(taxNo);
+        request.setEmail(trimToNull(payload.get("email")));
+        request.setStatus("PENDING");
+        invoiceRequestMapper.insert(request);
+        pushNotice(user, "INVOICE", "开票申请已提交",
+                "订单 " + order.getOrderNo() + " 的开票申请已受理", order.getOrderNo());
+        return toInvoiceDto(invoiceRequestMapper.findByOrderNo(order.getOrderNo()));
+    }
+
+    /** 我的退款申请 */
+    public List<AppRefundDto> refunds(String authorization) {
+        AppUser user = requireUser(authorization);
+        List<String> plates = appUserVehicleMapper.selectByUser(user.getId()).stream()
+                .map(AppUserVehicle::getPlateNo)
+                .toList();
+        if (plates.isEmpty()) {
+            return List.of();
+        }
+        return refundRecordMapper.selectByPlates(plates, RESERVATION_HISTORY_LIMIT).stream()
+                .map(this::toRefundDto)
+                .toList();
+    }
+
+    /** 申请退款：已支付且没有进行中的退款单 */
+    @Transactional
+    public AppRefundDto applyRefund(String authorization, String orderNo, String reason) {
+        AppUser user = requireUser(authorization);
+        ParkingOrder order = requireOwnedOrder(user, orderNo);
+        if (!"PAID".equals(order.getPayStatus())) {
+            throw new AppApiException(409, "仅已支付订单可申请退款", "ORDER_NOT_PAID");
+        }
+        RefundRecord latest = refundRecordMapper.findLatestByOrderNo(order.getOrderNo());
+        if (latest != null && !"REJECTED".equals(latest.getStatus())) {
+            throw new AppApiException(409, "该订单已有退款申请，请勿重复提交", "REFUND_EXISTS");
+        }
+        RefundRecord record = new RefundRecord();
+        record.setOrderNo(order.getOrderNo());
+        record.setRefundNo("RF" + System.currentTimeMillis()
+                + UUID.randomUUID().toString().substring(0, 4).toUpperCase());
+        record.setAmount(order.getPayAmount() == null ? BigDecimal.ZERO : order.getPayAmount());
+        record.setReason(trimToNull(reason));
+        record.setStatus("PENDING");
+        record.setApplyBy("APP-" + (StringUtils.hasText(user.getUsername()) ? user.getUsername()
+                : StringUtils.hasText(user.getPhone()) ? user.getPhone() : String.valueOf(user.getId())));
+        refundRecordMapper.insert(record);
+        pushNotice(user, "REFUND", "退款申请已提交",
+                "订单 " + order.getOrderNo() + " 的退款申请已提交，等待运营方审核", order.getOrderNo());
+        RefundRecord saved = refundRecordMapper.findLatestByOrderNo(order.getOrderNo());
+        return toRefundDto(saved != null ? saved : record);
+    }
+
+    // ---------------------------------------------------------------- 站内消息 / 单据转换
+
+    private AppNoticeDto toNoticeDto(AppNotice notice) {
+        return new AppNoticeDto(notice.getId(), notice.getNoticeType(), notice.getTitle(),
+                notice.getContent(), notice.getRelatedNo(),
+                notice.getReadFlag() != null && notice.getReadFlag() == 1,
+                toMillis(notice.getCreateTime()));
+    }
+
+    private AppMonthlyCardDto toMonthlyCardDto(MonthlyCard card) {
+        Integer daysLeft = null;
+        if (card.getEndTime() != null) {
+            daysLeft = (int) Math.ceil(
+                    Duration.between(LocalDateTime.now(), card.getEndTime()).toMinutes() / 1440.0);
+        }
+        return new AppMonthlyCardDto(card.getId(), card.getPlateNo(), card.getCardType(), card.getLotIds(),
+                toMillisOrNull(card.getStartTime()), toMillisOrNull(card.getEndTime()), card.getPrice(),
+                card.getStatus(), card.getAutoRenew() != null && card.getAutoRenew() == 1, daysLeft);
+    }
+
+    private AppInvoiceDto toInvoiceDto(InvoiceRequest request) {
+        return new AppInvoiceDto(request.getId(), request.getOrderNo(), request.getPlateNo(),
+                request.getAmount(), request.getTitleType(), request.getTitleName(), request.getTaxNo(),
+                request.getEmail(), request.getStatus(), request.getRemark(),
+                toMillis(request.getCreateTime()));
+    }
+
+    private AppRefundDto toRefundDto(RefundRecord record) {
+        return new AppRefundDto(record.getOrderNo(), record.getRefundNo(), record.getAmount(),
+                record.getReason(), record.getStatus(), record.getRemark(),
+                toMillis(record.getCreateTime()));
+    }
+
+    /** 站内消息写入：同一类型同一单号只保留一条 */
+    private void pushNotice(AppUser user, String type, String title, String content, String relatedNo) {
+        if (user == null || user.getId() == null) {
+            return;
+        }
+        try {
+            if (relatedNo != null && appNoticeMapper.countByRelated(user.getId(), type, relatedNo) > 0) {
+                return;
+            }
+            AppNotice notice = new AppNotice();
+            notice.setUserId(user.getId());
+            notice.setNoticeType(type);
+            notice.setTitle(title);
+            notice.setContent(content);
+            notice.setRelatedNo(relatedNo);
+            notice.setReadFlag(0);
+            appNoticeMapper.insert(notice);
+        } catch (RuntimeException ignored) {
+            // 通知失败不影响主流程
+        }
+    }
+
+    private BigDecimal configPrice(String key, BigDecimal fallback) {
+        SysConfig config = sysConfigMapper.findByKey(key);
+        if (config == null || !StringUtils.hasText(config.getConfigValue())) {
+            return fallback;
+        }
+        try {
+            return new BigDecimal(config.getConfigValue().trim());
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
+    private Long toMillisOrNull(LocalDateTime time) {
+        return time == null ? null : toMillis(time);
+    }
+
+    private String trimToNull(String value) {
+        String trimmed = value == null ? null : value.trim();
+        return StringUtils.hasText(trimmed) ? trimmed : null;
+    }
+
+    /**
+     * 车牌归属校验：未绑定的车牌自动绑定到当前账号；已绑定其他账号时拒绝操作，
+     * 防止登录用户查询或支付他人车牌的订单。
+     */
+    private AppUserVehicle bindOrVerifyPlate(AppUser user, String plate) {
+        AppUserVehicle existing = appUserVehicleMapper.findByPlate(plate);
+        if (existing != null) {
+            if (!Objects.equals(existing.getUserId(), user.getId())) {
+                throw new AppApiException(403, "该车牌已绑定其他账号，无法查询或支付", "PLATE_BOUND_OTHER",
+                        ResultCode.NO_PERMISSION.getCode());
+            }
+            return existing;
+        }
+        AppUserVehicle binding = new AppUserVehicle();
+        binding.setUserId(user.getId());
+        binding.setPlateNo(plate);
+        binding.setIsDefault(appUserVehicleMapper.selectByUser(user.getId()).isEmpty() ? 1 : 0);
+        try {
+            appUserVehicleMapper.insert(binding);
+            return binding;
+        } catch (DuplicateKeyException e) {
+            AppUserVehicle owner = appUserVehicleMapper.findByPlate(plate);
+            if (owner == null || !Objects.equals(owner.getUserId(), user.getId())) {
+                throw new AppApiException(403, "该车牌已绑定其他账号，无法查询或支付", "PLATE_BOUND_OTHER",
+                        ResultCode.NO_PERMISSION.getCode());
+            }
+            return owner;
+        }
+    }
+
+    private AppVehicleDto toVehicleDto(AppUserVehicle vehicle) {
+        return new AppVehicleDto(vehicle.getId(), vehicle.getPlateNo(),
+                vehicle.getIsDefault() != null && vehicle.getIsDefault() == 1);
     }
 
     private AppOrderDto toOrderDto(ParkingOrder order) {
@@ -477,6 +1001,7 @@ public class AppMobileService {
                 order.getExitTime() == null ? null : toMillis(order.getExitTime()),
                 order.getParkingMinutes() == null ? 0 : order.getParkingMinutes(),
                 order.getFeeAmount(),
+                order.getDiscountAmount(),
                 order.getPayAmount(),
                 order.getPayStatus(),
                 order.getPayChannel(),
