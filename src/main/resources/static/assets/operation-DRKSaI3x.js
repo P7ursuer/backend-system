@@ -1,1 +1,0 @@
-import{s as a}from"./index-C43DER8L.js";const r=s=>a.get("/api/app-user/list",{params:s}),p=(s,t)=>a.put(`/api/app-user/${s}/status`,null,{params:{status:t}}),i=s=>a.get("/api/reservation/list",{params:s}),o=s=>a.post(`/api/reservation/${s}/cancel`);export{p as a,r as b,i as c,o as r};
