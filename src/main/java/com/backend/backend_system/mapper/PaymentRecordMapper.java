@@ -33,6 +33,9 @@ public interface PaymentRecordMapper {
     @Select("SELECT * FROM payment_record WHERE order_no = #{orderNo} ORDER BY id DESC LIMIT 1")
     PaymentRecord findByOrderNo(String orderNo);
 
+    @Select("SELECT COUNT(*) FROM payment_record WHERE transaction_no = #{transactionNo} AND status = 'SUCCESS'")
+    long countSuccessByTransactionNo(String transactionNo);
+
     @Insert("INSERT INTO payment_record (order_no, transaction_no, channel, amount, status, notify_time, raw_data) " +
             "VALUES (#{orderNo}, #{transactionNo}, #{channel}, #{amount}, #{status}, #{notifyTime}, #{rawData})")
     @Options(useGeneratedKeys = true, keyProperty = "id")

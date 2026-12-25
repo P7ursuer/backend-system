@@ -1,5 +1,4 @@
 package com.backend.backend_system.entity;
-
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
