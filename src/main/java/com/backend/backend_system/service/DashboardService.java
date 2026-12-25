@@ -30,24 +30,26 @@ public class DashboardService {
     private final ParkingOrderMapper orderMapper;
     private final ParkingLotMapper lotMapper;
     private final ParkingAreaMapper areaMapper;
+    private final DataScopeService dataScopeService;
 
     /**
      * 运营总览看板
      */
     public Map<String, Object> overview() {
+        List<Long> lotIds = dataScopeService.lotIds();
         Map<String, Object> result = new HashMap<>();
-        long totalSpaces = spaceMapper.countAll();
-        long freeSpaces = spaceMapper.countAllFree();
-        long occupied = spaceMapper.countAllOccupied();
-        long totalDevices = deviceMapper.countAll();
-        long onlineDevices = deviceMapper.countOnline();
+        long totalSpaces = spaceMapper.countAll(lotIds);
+        long freeSpaces = spaceMapper.countAllFree(lotIds);
+        long occupied = spaceMapper.countAllOccupied(lotIds);
+        long totalDevices = deviceMapper.countAll(lotIds);
+        long onlineDevices = deviceMapper.countOnline(lotIds);
 
         result.put("totalSpaces", totalSpaces);
         result.put("freeSpaces", freeSpaces);
         result.put("occupiedSpaces", occupied);
-        result.put("todayOrders", orderMapper.countTodayOrders());
-        result.put("todayIncome", orderMapper.sumTodayIncome());
-        result.put("unpaidOrders", orderMapper.countUnpaid());
+        result.put("todayOrders", orderMapper.countTodayOrders(lotIds));
+        result.put("todayIncome", orderMapper.sumTodayIncome(lotIds));
+        result.put("unpaidOrders", orderMapper.countUnpaid(lotIds));
         result.put("totalDevices", totalDevices);
         result.put("onlineDevices", onlineDevices);
         result.put("deviceOnlineRate", totalDevices == 0 ? 0 : (double) onlineDevices / totalDevices);
@@ -62,7 +64,8 @@ public class DashboardService {
         LocalDate end = LocalDate.now();
         LocalDate start = end.minusDays(n - 1L);
 
-        List<Map<String, Object>> trend = orderMapper.incomeTrend(start.toString(), end.toString());
+        List<Map<String, Object>> trend = orderMapper.incomeTrend(start.toString(), end.toString(),
+                dataScopeService.lotIds());
         BigDecimal total = BigDecimal.ZERO;
         for (Map<String, Object> row : trend) {
             Object amount = row.get("amount");
@@ -85,6 +88,10 @@ public class DashboardService {
         ParkingLot lot = lotId == null ? null : lotMapper.findById(lotId);
         if (lot == null) {
             throw new BusinessException("停车场不存在");
+        }
+        List<Long> scope = dataScopeService.lotIds();
+        if (scope != null && !scope.contains(lotId)) {
+            throw new BusinessException("无权查看该停车场数据");
         }
         List<ParkingSpace> spaces = spaceMapper.selectByLotId(lotId);
         List<ParkingArea> areas = areaMapper.selectByLotId(lotId);

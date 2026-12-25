@@ -61,4 +61,13 @@ public interface SysUserMapper {
 
     @Insert("INSERT INTO sys_user_role (user_id, role_id) VALUES (#{userId}, #{roleId})")
     int insertUserRole(@Param("userId") Long userId, @Param("roleId") Long roleId);
+
+    @Select("SELECT lot_id FROM sys_user_lot WHERE user_id = #{userId}")
+    List<Long> selectLotIdsByUserId(Long userId);
+
+    @Delete("DELETE FROM sys_user_lot WHERE user_id = #{userId}")
+    int deleteUserLots(Long userId);
+
+    @Insert("INSERT INTO sys_user_lot (user_id, lot_id) VALUES (#{userId}, #{lotId})")
+    int insertUserLot(@Param("userId") Long userId, @Param("lotId") Long lotId);
 }

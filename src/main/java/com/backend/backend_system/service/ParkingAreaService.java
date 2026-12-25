@@ -17,10 +17,12 @@ public class ParkingAreaService {
 
     private final ParkingAreaMapper areaMapper;
     private final SyncRevService syncRevService;
+    private final DataScopeService dataScopeService;
 
     public PageResult<ParkingArea> page(Long lotId, String areaName, PageQuery pageQuery) {
-        return PageResult.of(areaMapper.count(lotId, areaName),
-                areaMapper.selectPage(lotId, areaName, pageQuery.getOffset(), pageQuery.getLimit()));
+        List<Long> lotIds = dataScopeService.lotIds();
+        return PageResult.of(areaMapper.count(lotId, lotIds, areaName),
+                areaMapper.selectPage(lotId, lotIds, areaName, pageQuery.getOffset(), pageQuery.getLimit()));
     }
 
     public List<ParkingArea> listByLot(Long lotId) {

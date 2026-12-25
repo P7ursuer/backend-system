@@ -12,17 +12,23 @@ public interface RefundRecordMapper {
             "SELECT * FROM refund_record WHERE 1 = 1" +
             "<if test='orderNo != null and orderNo != \"\"'> AND order_no = #{orderNo}</if>" +
             "<if test='status != null and status != \"\"'> AND status = #{status}</if>" +
+            "<if test='lotIds != null and lotIds.size() > 0'> AND order_no IN (SELECT order_no FROM parking_order WHERE lot_id IN " +
+            "<foreach collection='lotIds' item='lotItem' open='(' separator=',' close=')'>#{lotItem}</foreach>)</if>" +
             " ORDER BY id DESC LIMIT #{offset}, #{limit}" +
             "</script>")
     List<RefundRecord> selectPage(@Param("orderNo") String orderNo, @Param("status") String status,
+                                  @Param("lotIds") List<Long> lotIds,
                                   @Param("offset") int offset, @Param("limit") int limit);
 
     @Select("<script>" +
             "SELECT COUNT(*) FROM refund_record WHERE 1 = 1" +
             "<if test='orderNo != null and orderNo != \"\"'> AND order_no = #{orderNo}</if>" +
             "<if test='status != null and status != \"\"'> AND status = #{status}</if>" +
+            "<if test='lotIds != null and lotIds.size() > 0'> AND order_no IN (SELECT order_no FROM parking_order WHERE lot_id IN " +
+            "<foreach collection='lotIds' item='lotItem' open='(' separator=',' close=')'>#{lotItem}</foreach>)</if>" +
             "</script>")
-    long count(@Param("orderNo") String orderNo, @Param("status") String status);
+    long count(@Param("orderNo") String orderNo, @Param("status") String status,
+               @Param("lotIds") List<Long> lotIds);
 
     @Select("SELECT * FROM refund_record WHERE id = #{id}")
     RefundRecord findById(Long id);

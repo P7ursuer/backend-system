@@ -21,10 +21,13 @@ public class RefundService {
 
     private final RefundRecordMapper refundRecordMapper;
     private final ParkingOrderMapper orderMapper;
+    private final DataScopeService dataScopeService;
 
     public PageResult<RefundRecord> page(String orderNo, String status, PageQuery pageQuery) {
-        return PageResult.of(refundRecordMapper.count(orderNo, status),
-                refundRecordMapper.selectPage(orderNo, status, pageQuery.getOffset(), pageQuery.getLimit()));
+        java.util.List<Long> lotIds = dataScopeService.lotIds();
+        return PageResult.of(refundRecordMapper.count(orderNo, status, lotIds),
+                refundRecordMapper.selectPage(orderNo, status, lotIds,
+                        pageQuery.getOffset(), pageQuery.getLimit()));
     }
 
     /**

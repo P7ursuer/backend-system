@@ -5,7 +5,6 @@ import com.backend.backend_system.dto.indoor.IndoorGraphDto;
 import com.backend.backend_system.dto.indoor.IndoorPlanRequest;
 import com.backend.backend_system.entity.*;
 import com.backend.backend_system.mapper.*;
-import com.backend.backend_system.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,7 +35,6 @@ public class IndoorAssetService {
     private final IndoorEdgeMapper edgeMapper;
     private final IndoorLandmarkMapper landmarkMapper;
     private final BeaconMapper beaconMapper;
-    private final SysOperLogMapper operLogMapper;
     private final SyncRevService syncRevService;
 
     // ---------------------------------------------------------------- 平面图
@@ -395,17 +393,6 @@ public class IndoorAssetService {
         long rev = syncRevService.nextRev();
         areaMapper.updateNavStatus(areaId, "PUBLISHED", rev);
         lotMapper.touchNavEnabled(area.getLotId(), area.getAreaCode(), rev);
-
-        SysOperLog operLog = new SysOperLog();
-        operLog.setTitle("发布室内导航");
-        operLog.setBusinessType("INDOOR_PUBLISH");
-        operLog.setMethod("IndoorAssetService.publish");
-        operLog.setRequestMethod("POST");
-        operLog.setOperName(SecurityUtils.getUsername());
-        operLog.setOperUrl("/api/indoor/areas/" + areaId + "/publish");
-        operLog.setOperParam("areaId=" + areaId + ",rev=" + rev);
-        operLog.setStatus(0);
-        operLogMapper.insert(operLog);
         return issues;
     }
 

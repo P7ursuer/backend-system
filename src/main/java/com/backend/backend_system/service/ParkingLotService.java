@@ -21,14 +21,16 @@ public class ParkingLotService {
 
     private final ParkingLotMapper lotMapper;
     private final SyncRevService syncRevService;
+    private final DataScopeService dataScopeService;
 
     public PageResult<ParkingLot> page(String lotName, Integer status, PageQuery pageQuery) {
-        return PageResult.of(lotMapper.count(lotName, status),
-                lotMapper.selectPage(lotName, status, pageQuery.getOffset(), pageQuery.getLimit()));
+        List<Long> lotIds = dataScopeService.lotIds();
+        return PageResult.of(lotMapper.count(lotName, status, lotIds),
+                lotMapper.selectPage(lotName, status, lotIds, pageQuery.getOffset(), pageQuery.getLimit()));
     }
 
     public List<ParkingLot> listAll() {
-        return lotMapper.selectAll();
+        return lotMapper.selectAll(dataScopeService.lotIds());
     }
 
     public ParkingLot getById(Long id) {

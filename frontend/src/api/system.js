@@ -10,6 +10,8 @@ export const userResetPassword = (id, password) =>
   request.put(`/api/system/user/${id}/password`, null, { params: { password } })
 export const userChangeStatus = (id, status) =>
   request.put(`/api/system/user/${id}/status`, null, { params: { status } })
+export const userLotIds = (id) => request.get(`/api/system/user/${id}/lots`)
+export const userSaveLots = (id, lotIds) => request.put(`/api/system/user/${id}/lots`, lotIds)
 
 // ---------------- 角色 ----------------
 export const roleList = (params) => request.get('/api/system/role/list', { params })

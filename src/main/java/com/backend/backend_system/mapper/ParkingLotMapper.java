@@ -12,23 +12,34 @@ public interface ParkingLotMapper {
             "SELECT * FROM parking_lot WHERE deleted = 0" +
             "<if test='lotName != null and lotName != \"\"'> AND lot_name LIKE CONCAT('%', #{lotName}, '%')</if>" +
             "<if test='status != null'> AND status = #{status}</if>" +
+            "<if test='lotIds != null and lotIds.size() > 0'> AND id IN " +
+            "<foreach collection='lotIds' item='lotItem' open='(' separator=',' close=')'>#{lotItem}</foreach></if>" +
             " ORDER BY id DESC LIMIT #{offset}, #{limit}" +
             "</script>")
     List<ParkingLot> selectPage(@Param("lotName") String lotName, @Param("status") Integer status,
+                                @Param("lotIds") List<Long> lotIds,
                                 @Param("offset") int offset, @Param("limit") int limit);
 
     @Select("<script>" +
             "SELECT COUNT(*) FROM parking_lot WHERE deleted = 0" +
             "<if test='lotName != null and lotName != \"\"'> AND lot_name LIKE CONCAT('%', #{lotName}, '%')</if>" +
             "<if test='status != null'> AND status = #{status}</if>" +
+            "<if test='lotIds != null and lotIds.size() > 0'> AND id IN " +
+            "<foreach collection='lotIds' item='lotItem' open='(' separator=',' close=')'>#{lotItem}</foreach></if>" +
             "</script>")
-    long count(@Param("lotName") String lotName, @Param("status") Integer status);
+    long count(@Param("lotName") String lotName, @Param("status") Integer status,
+               @Param("lotIds") List<Long> lotIds);
 
     @Select("SELECT * FROM parking_lot WHERE id = #{id} AND deleted = 0")
     ParkingLot findById(Long id);
 
-    @Select("SELECT * FROM parking_lot WHERE deleted = 0 ORDER BY id")
-    List<ParkingLot> selectAll();
+    @Select("<script>" +
+            "SELECT * FROM parking_lot WHERE deleted = 0" +
+            "<if test='lotIds != null and lotIds.size() > 0'> AND id IN " +
+            "<foreach collection='lotIds' item='lotItem' open='(' separator=',' close=')'>#{lotItem}</foreach></if>" +
+            " ORDER BY id" +
+            "</script>")
+    List<ParkingLot> selectAll(@Param("lotIds") List<Long> lotIds);
 
     /** 按车场编码查询（移动端对外使用 lot_code） */
     @Select("SELECT * FROM parking_lot WHERE lot_code = #{lotCode} AND deleted = 0")

@@ -13,18 +13,24 @@ public interface VehicleAccessRecordMapper {
             "<if test='plateNo != null and plateNo != \"\"'> AND plate_no LIKE CONCAT('%', #{plateNo}, '%')</if>" +
             "<if test='entranceExit != null and entranceExit != \"\"'> AND entrance_exit = #{entranceExit}</if>" +
             "<if test='lotId != null'> AND lot_id = #{lotId}</if>" +
+            "<if test='lotIds != null and lotIds.size() > 0'> AND lot_id IN " +
+            "<foreach collection='lotIds' item='lotItem' open='(' separator=',' close=')'>#{lotItem}</foreach></if>" +
             " ORDER BY pass_time DESC LIMIT #{offset}, #{limit}" +
             "</script>")
     List<VehicleAccessRecord> selectPage(@Param("plateNo") String plateNo, @Param("entranceExit") String entranceExit,
-                                         @Param("lotId") Long lotId, @Param("offset") int offset, @Param("limit") int limit);
+                                         @Param("lotId") Long lotId, @Param("lotIds") List<Long> lotIds,
+                                         @Param("offset") int offset, @Param("limit") int limit);
 
     @Select("<script>" +
             "SELECT COUNT(*) FROM vehicle_access_record WHERE 1 = 1" +
             "<if test='plateNo != null and plateNo != \"\"'> AND plate_no LIKE CONCAT('%', #{plateNo}, '%')</if>" +
             "<if test='entranceExit != null and entranceExit != \"\"'> AND entrance_exit = #{entranceExit}</if>" +
             "<if test='lotId != null'> AND lot_id = #{lotId}</if>" +
+            "<if test='lotIds != null and lotIds.size() > 0'> AND lot_id IN " +
+            "<foreach collection='lotIds' item='lotItem' open='(' separator=',' close=')'>#{lotItem}</foreach></if>" +
             "</script>")
-    long count(@Param("plateNo") String plateNo, @Param("entranceExit") String entranceExit, @Param("lotId") Long lotId);
+    long count(@Param("plateNo") String plateNo, @Param("entranceExit") String entranceExit,
+               @Param("lotId") Long lotId, @Param("lotIds") List<Long> lotIds);
 
     @Select("SELECT * FROM vehicle_access_record WHERE id = #{id}")
     VehicleAccessRecord findById(Long id);

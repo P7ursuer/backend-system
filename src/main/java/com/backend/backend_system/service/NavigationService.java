@@ -38,7 +38,7 @@ public class NavigationService {
      * 全部停车场余位总览（供诱导屏/前端导航）
      */
     public List<Map<String, Object>> allLotsAvailable() {
-        List<ParkingLot> lots = lotMapper.selectAll();
+        List<ParkingLot> lots = lotMapper.selectAll(null);
         return lots.stream().map(lot -> {
             Map<String, Object> item = new HashMap<>();
             item.put("lotId", lot.getId());

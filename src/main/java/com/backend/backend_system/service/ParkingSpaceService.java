@@ -25,10 +25,13 @@ public class ParkingSpaceService {
 
     private final ParkingSpaceMapper spaceMapper;
     private final SyncRevService syncRevService;
+    private final DataScopeService dataScopeService;
 
     public PageResult<ParkingSpace> page(Long lotId, Long areaId, String spaceNo, String status, PageQuery pageQuery) {
-        return PageResult.of(spaceMapper.count(lotId, areaId, spaceNo, status),
-                spaceMapper.selectPage(lotId, areaId, spaceNo, status, pageQuery.getOffset(), pageQuery.getLimit()));
+        List<Long> lotIds = dataScopeService.lotIds();
+        return PageResult.of(spaceMapper.count(lotId, lotIds, areaId, spaceNo, status),
+                spaceMapper.selectPage(lotId, lotIds, areaId, spaceNo, status,
+                        pageQuery.getOffset(), pageQuery.getLimit()));
     }
 
     public ParkingSpace getById(Long id) {

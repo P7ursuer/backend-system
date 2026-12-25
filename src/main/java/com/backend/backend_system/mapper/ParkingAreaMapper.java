@@ -11,18 +11,24 @@ public interface ParkingAreaMapper {
     @Select("<script>" +
             "SELECT * FROM parking_area WHERE deleted = 0" +
             "<if test='lotId != null'> AND lot_id = #{lotId}</if>" +
+            "<if test='lotIds != null and lotIds.size() > 0'> AND lot_id IN " +
+            "<foreach collection='lotIds' item='lotItem' open='(' separator=',' close=')'>#{lotItem}</foreach></if>" +
             "<if test='areaName != null and areaName != \"\"'> AND area_name LIKE CONCAT('%', #{areaName}, '%')</if>" +
             " ORDER BY sort ASC, id ASC LIMIT #{offset}, #{limit}" +
             "</script>")
-    List<ParkingArea> selectPage(@Param("lotId") Long lotId, @Param("areaName") String areaName,
+    List<ParkingArea> selectPage(@Param("lotId") Long lotId, @Param("lotIds") List<Long> lotIds,
+                                 @Param("areaName") String areaName,
                                  @Param("offset") int offset, @Param("limit") int limit);
 
     @Select("<script>" +
             "SELECT COUNT(*) FROM parking_area WHERE deleted = 0" +
             "<if test='lotId != null'> AND lot_id = #{lotId}</if>" +
+            "<if test='lotIds != null and lotIds.size() > 0'> AND lot_id IN " +
+            "<foreach collection='lotIds' item='lotItem' open='(' separator=',' close=')'>#{lotItem}</foreach></if>" +
             "<if test='areaName != null and areaName != \"\"'> AND area_name LIKE CONCAT('%', #{areaName}, '%')</if>" +
             "</script>")
-    long count(@Param("lotId") Long lotId, @Param("areaName") String areaName);
+    long count(@Param("lotId") Long lotId, @Param("lotIds") List<Long> lotIds,
+               @Param("areaName") String areaName);
 
     @Select("SELECT * FROM parking_area WHERE id = #{id} AND deleted = 0")
     ParkingArea findById(Long id);

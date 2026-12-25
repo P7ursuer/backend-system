@@ -23,10 +23,13 @@ public class DeviceService {
     private final DeviceMapper deviceMapper;
     private final DeviceAlarmMapper alarmMapper;
     private final OpenGateRecordMapper openGateRecordMapper;
+    private final DataScopeService dataScopeService;
 
     public PageResult<Device> page(Long lotId, String deviceType, String deviceName, String status, PageQuery pageQuery) {
-        return PageResult.of(deviceMapper.count(lotId, deviceType, deviceName, status),
-                deviceMapper.selectPage(lotId, deviceType, deviceName, status, pageQuery.getOffset(), pageQuery.getLimit()));
+        java.util.List<Long> lotIds = dataScopeService.lotIds();
+        return PageResult.of(deviceMapper.count(lotId, lotIds, deviceType, deviceName, status),
+                deviceMapper.selectPage(lotId, lotIds, deviceType, deviceName, status,
+                        pageQuery.getOffset(), pageQuery.getLimit()));
     }
 
     public Device getById(Long id) {

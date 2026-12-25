@@ -69,6 +69,7 @@ public class SysUserService {
         }
         userMapper.deleteById(id);
         userMapper.deleteUserRoles(id);
+        userMapper.deleteUserLots(id);
     }
 
     public void resetPassword(Long id, String password) {
@@ -88,6 +89,20 @@ public class SysUserService {
         if (roleIds != null) {
             for (Long roleId : roleIds) {
                 userMapper.insertUserRole(userId, roleId);
+            }
+        }
+    }
+
+    public List<Long> lotIds(Long userId) {
+        return userMapper.selectLotIdsByUserId(userId);
+    }
+
+    @Transactional
+    public void saveLots(Long userId, List<Long> lotIds) {
+        userMapper.deleteUserLots(userId);
+        if (lotIds != null) {
+            for (Long lotId : lotIds) {
+                userMapper.insertUserLot(userId, lotId);
             }
         }
     }

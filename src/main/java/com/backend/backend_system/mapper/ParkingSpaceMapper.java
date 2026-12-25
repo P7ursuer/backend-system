@@ -12,23 +12,29 @@ public interface ParkingSpaceMapper {
     @Select("<script>" +
             "SELECT * FROM parking_space WHERE deleted = 0" +
             "<if test='lotId != null'> AND lot_id = #{lotId}</if>" +
+            "<if test='lotIds != null and lotIds.size() > 0'> AND lot_id IN " +
+            "<foreach collection='lotIds' item='lotItem' open='(' separator=',' close=')'>#{lotItem}</foreach></if>" +
             "<if test='areaId != null'> AND area_id = #{areaId}</if>" +
             "<if test='spaceNo != null and spaceNo != \"\"'> AND space_no LIKE CONCAT('%', #{spaceNo}, '%')</if>" +
             "<if test='status != null and status != \"\"'> AND status = #{status}</if>" +
             " ORDER BY id DESC LIMIT #{offset}, #{limit}" +
             "</script>")
-    List<ParkingSpace> selectPage(@Param("lotId") Long lotId, @Param("areaId") Long areaId,
+    List<ParkingSpace> selectPage(@Param("lotId") Long lotId, @Param("lotIds") List<Long> lotIds,
+                                  @Param("areaId") Long areaId,
                                   @Param("spaceNo") String spaceNo, @Param("status") String status,
                                   @Param("offset") int offset, @Param("limit") int limit);
 
     @Select("<script>" +
             "SELECT COUNT(*) FROM parking_space WHERE deleted = 0" +
             "<if test='lotId != null'> AND lot_id = #{lotId}</if>" +
+            "<if test='lotIds != null and lotIds.size() > 0'> AND lot_id IN " +
+            "<foreach collection='lotIds' item='lotItem' open='(' separator=',' close=')'>#{lotItem}</foreach></if>" +
             "<if test='areaId != null'> AND area_id = #{areaId}</if>" +
             "<if test='spaceNo != null and spaceNo != \"\"'> AND space_no LIKE CONCAT('%', #{spaceNo}, '%')</if>" +
             "<if test='status != null and status != \"\"'> AND status = #{status}</if>" +
             "</script>")
-    long count(@Param("lotId") Long lotId, @Param("areaId") Long areaId,
+    long count(@Param("lotId") Long lotId, @Param("lotIds") List<Long> lotIds,
+               @Param("areaId") Long areaId,
                @Param("spaceNo") String spaceNo, @Param("status") String status);
 
     @Select("SELECT * FROM parking_space WHERE id = #{id} AND deleted = 0")
@@ -111,14 +117,26 @@ public interface ParkingSpaceMapper {
     @Select("SELECT * FROM parking_space WHERE occupied_plate = #{plate} AND status = 'OCCUPIED' AND deleted = 0 ORDER BY id DESC LIMIT 1")
     ParkingSpace selectByOccupiedPlate(String plate);
 
-    @Select("SELECT COUNT(*) FROM parking_space WHERE deleted = 0")
-    long countAll();
+    @Select("<script>" +
+            "SELECT COUNT(*) FROM parking_space WHERE deleted = 0" +
+            "<if test='lotIds != null and lotIds.size() > 0'> AND lot_id IN " +
+            "<foreach collection='lotIds' item='lotItem' open='(' separator=',' close=')'>#{lotItem}</foreach></if>" +
+            "</script>")
+    long countAll(@Param("lotIds") List<Long> lotIds);
 
-    @Select("SELECT COUNT(*) FROM parking_space WHERE status = 'FREE' AND deleted = 0")
-    long countAllFree();
+    @Select("<script>" +
+            "SELECT COUNT(*) FROM parking_space WHERE status = 'FREE' AND deleted = 0" +
+            "<if test='lotIds != null and lotIds.size() > 0'> AND lot_id IN " +
+            "<foreach collection='lotIds' item='lotItem' open='(' separator=',' close=')'>#{lotItem}</foreach></if>" +
+            "</script>")
+    long countAllFree(@Param("lotIds") List<Long> lotIds);
 
-    @Select("SELECT COUNT(*) FROM parking_space WHERE status = 'OCCUPIED' AND deleted = 0")
-    long countAllOccupied();
+    @Select("<script>" +
+            "SELECT COUNT(*) FROM parking_space WHERE status = 'OCCUPIED' AND deleted = 0" +
+            "<if test='lotIds != null and lotIds.size() > 0'> AND lot_id IN " +
+            "<foreach collection='lotIds' item='lotItem' open='(' separator=',' close=')'>#{lotItem}</foreach></if>" +
+            "</script>")
+    long countAllOccupied(@Param("lotIds") List<Long> lotIds);
 
     /** 状态包指纹：行数 + 最后更新时间，用于 ETag / 304 */
     @Select("SELECT COUNT(*) AS total, MAX(update_time) AS lastUpdate FROM parking_space WHERE deleted = 0")

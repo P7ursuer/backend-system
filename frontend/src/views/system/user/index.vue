@@ -46,9 +46,10 @@
         <el-table-column label="创建时间" width="170">
           <template #default="{ row }">{{ fmtTime(row.createTime) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="260" fixed="right">
+        <el-table-column label="操作" width="330" fixed="right">
           <template #default="{ row }">
             <el-button v-perm="'system:user:edit'" link type="primary" @click="openEdit(row)">编辑</el-button>
+            <el-button v-perm="'system:user:edit'" link type="primary" @click="openLots(row)">车场权限</el-button>
             <el-button v-perm="'system:user:resetPwd'" link type="primary" @click="handleResetPwd(row)">
               重置密码
             </el-button>
@@ -112,6 +113,21 @@
         <el-button type="primary" :loading="dialog.saving" @click="submit">保存</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="lotDialog.visible" title="车场数据权限" width="520px">
+      <p class="text-muted lot-tip">
+        未勾选任何车场时，账号「{{ lotDialog.username }}」可见全部车场数据；勾选后仅能查看所选车场。
+      </p>
+      <el-checkbox-group v-model="lotDialog.lotIds" class="lot-group">
+        <el-checkbox v-for="lot in lotOptions" :key="lot.id" :value="lot.id">
+          {{ lot.lotName }}
+        </el-checkbox>
+      </el-checkbox-group>
+      <template #footer>
+        <el-button @click="lotDialog.visible = false">取消</el-button>
+        <el-button type="primary" :loading="lotDialog.saving" @click="submitLots">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -126,9 +142,12 @@ import {
   userDelete,
   userGet,
   userList,
+  userLotIds,
   userResetPassword,
+  userSaveLots,
   userUpdate
 } from '@/api/system'
+import { lotAll } from '@/api/lot'
 import { fmtTime } from '@/utils/format'
 
 const { list, total, loading, query, load, search, reset, handleSizeChange, handleCurrentChange } = useTable(
@@ -220,6 +239,30 @@ async function handleDelete(row) {
   load()
 }
 
+const lotOptions = ref([])
+const lotDialog = reactive({ visible: false, userId: null, username: '', lotIds: [], saving: false })
+
+async function openLots(row) {
+  lotDialog.userId = row.id
+  lotDialog.username = row.username
+  lotDialog.lotIds = ((await userLotIds(row.id)) || []).map(Number)
+  lotDialog.visible = true
+  if (!lotOptions.value.length) {
+    lotOptions.value = (await lotAll()) || []
+  }
+}
+
+async function submitLots() {
+  lotDialog.saving = true
+  try {
+    await userSaveLots(lotDialog.userId, lotDialog.lotIds)
+    ElMessage.success('车场权限已保存')
+    lotDialog.visible = false
+  } finally {
+    lotDialog.saving = false
+  }
+}
+
 onMounted(() => {
   load()
   roleAll().then((data) => {
@@ -231,5 +274,16 @@ onMounted(() => {
 <style scoped>
 .tag-gap {
   margin-right: 6px;
+}
+
+.lot-tip {
+  margin-bottom: 12px;
+  line-height: 1.6;
+}
+
+.lot-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 </style>
