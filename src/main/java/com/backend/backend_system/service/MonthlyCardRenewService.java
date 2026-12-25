@@ -50,7 +50,7 @@ public class MonthlyCardRenewService {
     }
 
     /**
-     * 续费一次。source：AUTO自动续费 / MANUAL后台人工续费。
+     * 续费一次。source：AUTO自动续费 / MANUAL后台人工续费 / APP车主自助续费。
      * 已退订的月卡不允许续费；已过期的月卡从当前时间重新起算并恢复生效。
      */
     @Transactional
@@ -78,7 +78,11 @@ public class MonthlyCardRenewService {
         record.setSource(source);
         record.setStatus("SUCCESS");
         record.setPayChannel("MANUAL".equals(source) ? "MANUAL" : renewChannel);
-        record.setRemark("MANUAL".equals(source) ? "后台人工续费" : "自动续费扣费");
+        record.setRemark(switch (source) {
+            case "MANUAL" -> "后台人工续费";
+            case "APP" -> "App 车主自助续费";
+            default -> "自动续费扣费";
+        });
         try {
             renewRecordMapper.insert(record);
         } catch (DuplicateKeyException e) {

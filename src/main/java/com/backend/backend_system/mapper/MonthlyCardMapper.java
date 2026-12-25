@@ -33,6 +33,14 @@ public interface MonthlyCardMapper {
             "ORDER BY id DESC LIMIT 1")
     MonthlyCard findActiveByPlate(String plateNo);
 
+    /** App「我的月卡」：按车主绑定车牌批量查询 */
+    @Select("<script>" +
+            "SELECT * FROM monthly_card WHERE plate_no IN " +
+            "<foreach collection='plates' item='plate' open='(' separator=',' close=')'>#{plate}</foreach>" +
+            " ORDER BY id DESC" +
+            "</script>")
+    List<MonthlyCard> selectByPlates(@Param("plates") List<String> plates);
+
     @Insert("INSERT INTO monthly_card (vehicle_id, plate_no, card_type, lot_ids, start_time, end_time, price, status, auto_renew) " +
             "VALUES (#{vehicleId}, #{plateNo}, #{cardType}, #{lotIds}, #{startTime}, #{endTime}, #{price}, #{status}, #{autoRenew})")
     @Options(useGeneratedKeys = true, keyProperty = "id")
@@ -53,6 +61,12 @@ public interface MonthlyCardMapper {
             "AND end_time IS NOT NULL AND end_time BETWEEN #{earliest} AND #{deadline} ORDER BY end_time ASC")
     List<MonthlyCard> selectAutoRenewDue(@Param("earliest") LocalDateTime earliest,
                                          @Param("deadline") LocalDateTime deadline);
+
+    /** 到期时间落在窗口内的月卡（含未开启自动续费的），用于给车主推送到期提醒 */
+    @Select("SELECT * FROM monthly_card WHERE status IN ('ACTIVE', 'EXPIRED') " +
+            "AND end_time IS NOT NULL AND end_time BETWEEN #{earliest} AND #{deadline} ORDER BY end_time ASC")
+    List<MonthlyCard> selectEndingBetween(@Param("earliest") LocalDateTime earliest,
+                                          @Param("deadline") LocalDateTime deadline);
 
     /** 延长期限：以原到期时间做乐观校验，避免并发重复续费把期限叠加两次 */
     @Update("UPDATE monthly_card SET end_time = #{newEnd}, status = 'ACTIVE' WHERE id = #{id} " +
