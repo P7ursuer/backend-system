@@ -7,12 +7,14 @@ import com.backend.backend_system.entity.Device;
 import com.backend.backend_system.entity.DeviceAlarm;
 import com.backend.backend_system.entity.OpenGateRecord;
 import com.backend.backend_system.service.DeviceService;
+import com.backend.backend_system.common.annotation.OperLog;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
+@OperLog(title = "设备管理")
 @RestController
 @RequestMapping("/api/device")
 @RequiredArgsConstructor

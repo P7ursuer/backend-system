@@ -6,10 +6,12 @@ import com.backend.backend_system.common.result.Result;
 import com.backend.backend_system.entity.FeeRule;
 import com.backend.backend_system.entity.FeeRuleTemplate;
 import com.backend.backend_system.service.FeeRuleService;
+import com.backend.backend_system.common.annotation.OperLog;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+@OperLog(title = "计费规则")
 @RestController
 @RequestMapping("/api/fee-rule")
 @RequiredArgsConstructor

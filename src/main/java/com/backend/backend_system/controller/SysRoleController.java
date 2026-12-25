@@ -5,12 +5,14 @@ import com.backend.backend_system.common.result.PageResult;
 import com.backend.backend_system.common.result.Result;
 import com.backend.backend_system.entity.SysRole;
 import com.backend.backend_system.service.SysRoleService;
+import com.backend.backend_system.common.annotation.OperLog;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+@OperLog(title = "角色管理")
 @RestController
 @RequestMapping("/api/system/role")
 @RequiredArgsConstructor

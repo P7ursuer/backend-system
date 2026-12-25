@@ -6,12 +6,14 @@ import com.backend.backend_system.common.result.Result;
 import com.backend.backend_system.entity.SysDictData;
 import com.backend.backend_system.entity.SysDictType;
 import com.backend.backend_system.service.SysDictService;
+import com.backend.backend_system.common.annotation.OperLog;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+@OperLog(title = "字典管理")
 @RestController
 @RequestMapping("/api/system/dict")
 @RequiredArgsConstructor

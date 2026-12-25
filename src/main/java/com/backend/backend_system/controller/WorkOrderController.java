@@ -5,12 +5,14 @@ import com.backend.backend_system.common.result.PageResult;
 import com.backend.backend_system.common.result.Result;
 import com.backend.backend_system.entity.WorkOrder;
 import com.backend.backend_system.service.ExceptionService;
+import com.backend.backend_system.common.annotation.OperLog;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
+@OperLog(title = "工单管理")
 @RestController
 @RequestMapping("/api/work-order")
 @RequiredArgsConstructor

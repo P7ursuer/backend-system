@@ -6,12 +6,14 @@ import com.backend.backend_system.common.result.Result;
 import com.backend.backend_system.dto.RefundRequest;
 import com.backend.backend_system.entity.RefundRecord;
 import com.backend.backend_system.service.RefundService;
+import com.backend.backend_system.common.annotation.OperLog;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
+@OperLog(title = "退款管理")
 @RestController
 @RequestMapping("/api/refund")
 @RequiredArgsConstructor

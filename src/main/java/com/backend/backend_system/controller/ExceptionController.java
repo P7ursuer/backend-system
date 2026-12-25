@@ -6,12 +6,14 @@ import com.backend.backend_system.common.result.Result;
 import com.backend.backend_system.entity.ExceptionRecord;
 import com.backend.backend_system.service.DeviceService;
 import com.backend.backend_system.service.ExceptionService;
+import com.backend.backend_system.common.annotation.OperLog;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
+@OperLog(title = "异常处理")
 @RestController
 @RequestMapping("/api/exception")
 @RequiredArgsConstructor

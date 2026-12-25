@@ -6,12 +6,14 @@ import com.backend.backend_system.common.result.Result;
 import com.backend.backend_system.dto.SpaceBatchRequest;
 import com.backend.backend_system.entity.ParkingSpace;
 import com.backend.backend_system.service.ParkingSpaceService;
+import com.backend.backend_system.common.annotation.OperLog;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
+@OperLog(title = "车位管理")
 @RestController
 @RequestMapping("/api/space")
 @RequiredArgsConstructor

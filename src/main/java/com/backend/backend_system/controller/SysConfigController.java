@@ -5,10 +5,12 @@ import com.backend.backend_system.common.result.PageResult;
 import com.backend.backend_system.common.result.Result;
 import com.backend.backend_system.entity.SysConfig;
 import com.backend.backend_system.service.SysConfigService;
+import com.backend.backend_system.common.annotation.OperLog;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+@OperLog(title = "参数配置")
 @RestController
 @RequestMapping("/api/system/config")
 @RequiredArgsConstructor

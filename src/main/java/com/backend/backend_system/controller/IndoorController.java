@@ -6,6 +6,7 @@ import com.backend.backend_system.dto.indoor.IndoorGraphImportRequest;
 import com.backend.backend_system.dto.indoor.IndoorPlanRequest;
 import com.backend.backend_system.entity.ParkingArea;
 import com.backend.backend_system.service.IndoorAssetService;
+import com.backend.backend_system.common.annotation.OperLog;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -16,6 +17,7 @@ import java.util.Map;
 /**
  * 管理端室内导航资产配置
  */
+@OperLog(title = "导航配置")
 @RestController
 @RequestMapping("/api/indoor")
 @RequiredArgsConstructor
@@ -56,6 +58,7 @@ public class IndoorController {
         return Result.ok(indoorAssetService.validate(areaId));
     }
 
+    @OperLog(title = "室内导航", businessType = "发布导航")
     @PostMapping("/areas/{areaId}/publish")
     @PreAuthorize("hasAuthority('indoor:graph:publish')")
     public Result<List<Map<String, Object>>> publish(@PathVariable Long areaId) {
