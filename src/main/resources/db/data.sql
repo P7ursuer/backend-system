@@ -82,6 +82,7 @@ INSERT INTO sys_menu (id, parent_id, menu_name, menu_type, path, component, perm
 (70, 69, '月卡新增', 'F', NULL, NULL, 'monthlyCard:add', NULL, 1, 0, 0),
 (71, 69, '月卡编辑', 'F', NULL, NULL, 'monthlyCard:edit', NULL, 2, 0, 0),
 (72, 69, '月卡删除', 'F', NULL, NULL, 'monthlyCard:delete', NULL, 3, 0, 0),
+(149, 69, '月卡续费', 'F', NULL, NULL, 'monthlyCard:renew', NULL, 4, 0, 0),
 (73, 60, '进出记录', 'C', '/vehicle/access', 'vehicle/access/index', 'accessRecord:list', 'log', 4, 0, 0),
 (74, 73, '人工纠错', 'F', NULL, NULL, 'accessRecord:correct', NULL, 1, 0, 0),
 -- 计费订单
@@ -94,6 +95,7 @@ INSERT INTO sys_menu (id, parent_id, menu_name, menu_type, path, component, perm
 (86, 85, '订单详情', 'F', NULL, NULL, 'order:detail', NULL, 1, 0, 0),
 (87, 85, '生成订单', 'F', NULL, NULL, 'order:create', NULL, 2, 0, 0),
 (88, 85, '补录订单', 'F', NULL, NULL, 'order:supplement', NULL, 3, 0, 0),
+(147, 85, '确认收款', 'F', NULL, NULL, 'payment:confirm', NULL, 4, 0, 0),
 (89, 80, '支付流水', 'C', '/fee/payment', 'fee/payment/index', 'payment:list', 'pay', 3, 0, 0),
 (93, 89, '支付回调', 'F', NULL, NULL, 'payment:callback', NULL, 1, 0, 0),
 (90, 80, '退款管理', 'C', '/fee/refund', 'fee/refund/index', 'refund:list', 'refund', 4, 0, 0),
@@ -132,14 +134,15 @@ INSERT INTO sys_menu (id, parent_id, menu_name, menu_type, path, component, perm
 (143, 140, '车位预约', 'C', '/operation/reservation', 'operation/reservation/index', 'reservation:list', 'ticket', 2, 0, 0),
 (144, 143, '强制取消', 'F', NULL, NULL, 'reservation:forceCancel', NULL, 1, 0, 0),
 (145, 141, '车主列表', 'F', NULL, NULL, 'appUser:list', NULL, 0, 0, 0),
-(146, 143, '预约列表', 'F', NULL, NULL, 'reservation:list', NULL, 0, 0, 0);
+(146, 143, '预约列表', 'F', NULL, NULL, 'reservation:list', NULL, 0, 0, 0),
+(148, 85, '数据导出', 'F', NULL, NULL, 'export:data', NULL, 5, 0, 0);
 
 -- 运营管理员角色菜单（停车资源、设备、车辆、计费、导航、异常、看板）
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES
 (2,30),(2,31),(2,32),(2,33),(2,34),(2,35),(2,36),(2,37),(2,38),(2,39),(2,40),(2,41),(2,42),(2,43),(2,44),
 (2,50),(2,51),(2,52),(2,53),(2,54),(2,55),(2,56),(2,57),
 (2,60),(2,61),(2,62),(2,63),(2,64),(2,65),(2,66),(2,67),(2,68),(2,69),(2,70),(2,71),(2,72),(2,73),(2,74),
-(2,80),(2,81),(2,82),(2,83),(2,84),(2,85),(2,86),(2,87),(2,88),(2,89),(2,90),(2,91),(2,92),
+(2,80),(2,81),(2,82),(2,83),(2,84),(2,85),(2,86),(2,87),(2,88),(2,89),(2,90),(2,91),(2,92),(2,147),(2,148),
 (2,100),(2,101),(2,102),(2,103),
 (2,110),(2,111),(2,112),(2,113),(2,114),(2,115),
 (2,120),(2,121),(2,122),(2,123),
@@ -191,6 +194,7 @@ INSERT INTO sys_dict_data (id, dict_type, dict_label, dict_value, sort, status) 
 (52, 'pay_channel', 'ETC', 'ETC', 3, 0),
 (53, 'pay_channel', '无感支付', 'NO_SENSE', 4, 0),
 (54, 'pay_channel', '现金', 'CASH', 5, 0),
+(55, 'pay_channel', '月卡', 'MONTHLY', 6, 0),
 (60, 'exception_type', '无入场记录', 'NO_ENTRY', 1, 0),
 (61, 'exception_type', '无牌车', 'NO_PLATE', 2, 0),
 (62, 'exception_type', '跟车', 'FOLLOW', 3, 0),

@@ -55,6 +55,14 @@ CREATE TABLE sys_user_role (
     PRIMARY KEY (user_id, role_id)
 ) ENGINE=InnoDB COMMENT='用户-角色关联';
 
+-- 用户-停车场（数据权限，未绑定视为全部车场可见）
+DROP TABLE IF EXISTS sys_user_lot;
+CREATE TABLE sys_user_lot (
+    user_id BIGINT NOT NULL COMMENT '管理员账号',
+    lot_id  BIGINT NOT NULL COMMENT '停车场',
+    PRIMARY KEY (user_id, lot_id)
+) ENGINE=InnoDB COMMENT='管理员车场数据权限';
+
 -- 菜单/权限
 DROP TABLE IF EXISTS sys_menu;
 CREATE TABLE sys_menu (
@@ -317,11 +325,48 @@ CREATE TABLE monthly_card (
     end_time    DATETIME    DEFAULT NULL COMMENT '到期时间',
     price       DECIMAL(10,2) DEFAULT 0 COMMENT '价格',
     status      VARCHAR(16) NOT NULL DEFAULT 'ACTIVE' COMMENT '状态 ACTIVE生效/EXPIRED过期/CANCELLED退订',
+    auto_renew  TINYINT     NOT NULL DEFAULT 0 COMMENT '自动续费 0关闭 1开启',
     create_time DATETIME    DEFAULT CURRENT_TIMESTAMP,
     update_time DATETIME    DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
-    KEY idx_plate (plate_no)
+    KEY idx_plate (plate_no),
+    KEY idx_status_end (status, end_time)
 ) ENGINE=InnoDB COMMENT='月租车/年卡';
+
+DROP TABLE IF EXISTS monthly_card_renew_record;
+CREATE TABLE monthly_card_renew_record (
+    id           BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    card_id      BIGINT       NOT NULL COMMENT '月租卡',
+    plate_no     VARCHAR(16)  NOT NULL COMMENT '车牌号',
+    amount       DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '续费金额',
+    period_start DATETIME     NOT NULL COMMENT '本次续费生效起点',
+    period_end   DATETIME     NOT NULL COMMENT '续费后到期时间',
+    source       VARCHAR(16)  NOT NULL DEFAULT 'AUTO' COMMENT '来源 AUTO自动/MANUAL人工',
+    status       VARCHAR(16)  NOT NULL DEFAULT 'SUCCESS' COMMENT '状态 SUCCESS成功/FAILED失败',
+    pay_channel  VARCHAR(16)  DEFAULT NULL COMMENT '扣费渠道',
+    remark       VARCHAR(255) DEFAULT NULL COMMENT '备注/失败原因',
+    create_time  DATETIME     DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_card_period_status (card_id, period_start, status),
+    KEY idx_plate (plate_no)
+) ENGINE=InnoDB COMMENT='月租卡续费记录';
+
+DROP TABLE IF EXISTS monthly_card_reminder;
+CREATE TABLE monthly_card_reminder (
+    id          BIGINT      NOT NULL AUTO_INCREMENT COMMENT '主键',
+    card_id     BIGINT      NOT NULL COMMENT '月租卡',
+    plate_no    VARCHAR(16) NOT NULL COMMENT '车牌号',
+    remind_type VARCHAR(16) NOT NULL COMMENT '类型 EXPIRING即将到期/EXPIRED已过期',
+    days_left   INT         DEFAULT NULL COMMENT '剩余天数(已过期为负)',
+    end_time    DATETIME    NOT NULL COMMENT '月卡到期时间',
+    status      VARCHAR(16) NOT NULL DEFAULT 'UNREAD' COMMENT '状态 UNREAD未处理/HANDLED已处理',
+    handle_by   VARCHAR(64) DEFAULT NULL COMMENT '处理人',
+    handle_time DATETIME    DEFAULT NULL COMMENT '处理时间',
+    create_time DATETIME    DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_card_type_end (card_id, remind_type, end_time),
+    KEY idx_status (status)
+) ENGINE=InnoDB COMMENT='月租卡到期提醒';
 
 DROP TABLE IF EXISTS vehicle_access_record;
 CREATE TABLE vehicle_access_record (
@@ -537,6 +582,9 @@ CREATE TABLE space_reservation (
     created_at      DATETIME    NOT NULL COMMENT '创建时间',
     expires_at      DATETIME    NOT NULL COMMENT '保留截止时间',
     arrived_at      DATETIME    DEFAULT NULL COMMENT '到达时间',
+    entry_record_id BIGINT      DEFAULT NULL COMMENT '确认入场生成的进出记录',
+    entry_plate_no  VARCHAR(16) DEFAULT NULL COMMENT '确认入场车牌',
+    entry_time      DATETIME    DEFAULT NULL COMMENT '确认入场时间',
     active_user_id  BIGINT GENERATED ALWAYS AS (IF(status = 'ACTIVE', user_id, NULL)) STORED COMMENT '仅 ACTIVE 参与唯一约束',
     active_space_id BIGINT GENERATED ALWAYS AS (IF(status = 'ACTIVE', space_id, NULL)) STORED COMMENT '仅 ACTIVE 参与唯一约束',
     PRIMARY KEY (id),
