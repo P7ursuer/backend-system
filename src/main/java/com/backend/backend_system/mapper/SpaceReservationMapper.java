@@ -48,6 +48,15 @@ public interface SpaceReservationMapper {
     @Select("SELECT * FROM space_reservation WHERE status = 'ACTIVE' AND expires_at <= NOW()")
     List<SpaceReservation> selectExpiredActive();
 
+    /** 已到达但从未确认入场的预约：超时后同样需要释放，否则车位会被长期占住 */
+    @Update("UPDATE space_reservation SET status = 'EXPIRED' WHERE status = 'ARRIVED' " +
+            "AND entry_record_id IS NULL AND expires_at <= NOW()")
+    int expireArrivedWithoutEntry();
+
+    @Select("SELECT * FROM space_reservation WHERE status = 'ARRIVED' " +
+            "AND entry_record_id IS NULL AND expires_at <= NOW()")
+    List<SpaceReservation> selectExpiredArrivedWithoutEntry();
+
     @Select("<script>" +
             "SELECT r.id, r.user_id AS userId, u.phone AS phone, u.nickname AS nickname, " +
             "r.lot_id AS lotId, r.lot_name AS lotName, r.area_id AS areaId, r.floor_name AS floorName, " +
