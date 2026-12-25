@@ -5,17 +5,21 @@ import com.backend.backend_system.common.result.PageResult;
 import com.backend.backend_system.common.result.Result;
 import com.backend.backend_system.dto.OrderCreateRequest;
 import com.backend.backend_system.entity.ParkingOrder;
+import com.backend.backend_system.service.AccessRecordService;
 import com.backend.backend_system.service.OrderService;
+import com.backend.backend_system.common.annotation.OperLog;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+@OperLog(title = "停车订单")
 @RestController
 @RequestMapping("/api/order")
 @RequiredArgsConstructor
 public class OrderController {
 
     private final OrderService orderService;
+    private final AccessRecordService accessRecordService;
 
     @GetMapping("/list")
     @PreAuthorize("hasAuthority('order:list')")
@@ -48,5 +52,12 @@ public class OrderController {
     @PreAuthorize("hasAuthority('order:supplement')")
     public Result<ParkingOrder> supplement(@RequestBody OrderCreateRequest request) {
         return Result.ok(orderService.supplement(request));
+    }
+
+    /** 确认出场：补一条出场记录并按入场时长结算，适合没有道闸时人工放行 */
+    @PostMapping("/{id}/exit")
+    @PreAuthorize("hasAuthority('order:supplement')")
+    public Result<ParkingOrder> exit(@PathVariable Long id) {
+        return Result.ok(accessRecordService.checkOut(id));
     }
 }

@@ -22,6 +22,7 @@
       <div class="table-toolbar">
         <span class="page-title">停车订单</span>
         <div>
+          <el-button v-perm="'export:data'" :loading="exporting" @click="handleExport">导出</el-button>
           <el-button v-perm="'order:create'" type="primary" @click="openCreate('create')">生成订单</el-button>
           <el-button v-perm="'order:supplement'" @click="openCreate('supplement')">补录订单</el-button>
         </div>
@@ -58,9 +59,28 @@
         <el-table-column label="支付渠道" width="110">
           <template #default="{ row }">{{ row.payChannel ? label('pay_channel', row.payChannel) : '-' }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="100" fixed="right">
+        <el-table-column label="操作" width="230" fixed="right">
           <template #default="{ row }">
             <el-button v-perm="'order:detail'" link type="primary" @click="openDetail(row)">详情</el-button>
+            <el-button
+              v-if="!row.exitTime"
+              v-perm="'order:supplement'"
+              link
+              type="warning"
+              :loading="exitingId === row.id"
+              @click="handleExit(row)"
+            >
+              确认出场
+            </el-button>
+            <el-button
+              v-if="row.payStatus === 'UNPAID' && row.exitTime"
+              v-perm="'payment:confirm'"
+              link
+              type="success"
+              @click="openPay(row)"
+            >
+              确认收款
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -140,16 +160,38 @@
         <el-button type="primary" :loading="dialog.saving" @click="submit">提交</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="pay.visible" title="确认收款" width="440px" destroy-on-close>
+      <el-descriptions :column="1" border>
+        <el-descriptions-item label="订单号">{{ pay.row?.orderNo }}</el-descriptions-item>
+        <el-descriptions-item label="车牌号">{{ pay.row?.plateNo }}</el-descriptions-item>
+        <el-descriptions-item label="应收金额">￥{{ fmtMoney(pay.row?.payAmount) }}</el-descriptions-item>
+      </el-descriptions>
+      <el-form label-width="90px" style="margin-top: 16px">
+        <el-form-item label="收款渠道">
+          <el-select v-model="pay.channel" style="width: 100%">
+            <el-option label="现金" value="CASH" />
+            <el-option label="微信" value="WECHAT" />
+            <el-option label="支付宝" value="ALIPAY" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="pay.visible = false">取消</el-button>
+        <el-button type="primary" :loading="pay.saving" @click="submitPay">确认收款</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useTable } from '@/composables/useTable'
 import { useLotOptions } from '@/composables/useLotOptions'
-import { orderCreate, orderDetail, orderList, orderSupplement } from '@/api/fee'
+import { orderCreate, orderDetail, orderExit, orderList, orderSupplement, paymentConfirm } from '@/api/fee'
 import { useDict } from '@/utils/dict'
+import { exportCsv } from '@/utils/download'
 import { fmtMoney, fmtTime } from '@/utils/format'
 
 const { lots, lotName } = useLotOptions()
@@ -163,6 +205,42 @@ const { list, total, loading, query, load, search, reset, handleSizeChange, hand
 )
 
 const detail = reactive({ visible: false, row: null })
+const exporting = ref(false)
+const exitingId = ref(null)
+
+async function handleExit(row) {
+  try {
+    await ElMessageBox.confirm(
+      `确认为车牌 ${row.plateNo} 的车辆办理出场？将按入场时间自动计算停车时长与费用。`,
+      '确认出场',
+      { type: 'warning', confirmButtonText: '确认出场', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+  exitingId.value = row.id
+  try {
+    const updated = await orderExit(row.id)
+    ElMessage.success(`已出场：${updated.parkingMinutes} 分钟，应付 ￥${fmtMoney(updated.feeAmount)}`)
+    load()
+  } finally {
+    exitingId.value = null
+  }
+}
+
+async function handleExport() {
+  exporting.value = true
+  try {
+    await exportCsv(
+      'order',
+      { plateNo: query.plateNo, payStatus: query.payStatus, lotId: query.lotId },
+      '停车订单'
+    )
+  } finally {
+    exporting.value = false
+  }
+}
+const pay = reactive({ visible: false, row: null, channel: 'CASH', saving: false })
 const formRef = ref()
 const dialog = reactive({ visible: false, mode: 'create', title: '生成订单', saving: false })
 const form = reactive({})
@@ -180,6 +258,24 @@ function statusTag(status) {
 async function openDetail(row) {
   detail.row = await orderDetail(row.id)
   detail.visible = true
+}
+
+function openPay(row) {
+  pay.row = row
+  pay.channel = 'CASH'
+  pay.visible = true
+}
+
+async function submitPay() {
+  pay.saving = true
+  try {
+    await paymentConfirm(pay.row.orderNo, pay.channel)
+    ElMessage.success('收款成功')
+    pay.visible = false
+    load()
+  } finally {
+    pay.saving = false
+  }
 }
 
 function openCreate(mode) {

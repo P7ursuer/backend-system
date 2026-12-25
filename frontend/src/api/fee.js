@@ -13,10 +13,13 @@ export const orderDetail = (id) => request.get(`/api/order/${id}`)
 export const orderByNo = (orderNo) => request.get(`/api/order/no/${orderNo}`)
 export const orderCreate = (data) => request.post('/api/order/create', data)
 export const orderSupplement = (data) => request.post('/api/order/supplement', data)
+export const orderExit = (id) => request.post(`/api/order/${id}/exit`)
 
 // ---------------- 支付流水 ----------------
 export const paymentList = (params) => request.get('/api/payment/list', { params })
 export const paymentCallback = (data) => request.post('/api/payment/callback', data)
+export const paymentConfirm = (orderNo, channel) =>
+  request.post(`/api/payment/${orderNo}/confirm`, null, { params: { channel } })
 
 // ---------------- 退款 ----------------
 export const refundList = (params) => request.get('/api/refund/list', { params })

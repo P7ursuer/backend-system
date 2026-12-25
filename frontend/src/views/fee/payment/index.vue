@@ -18,7 +18,10 @@
     <div class="table-card">
       <div class="table-toolbar">
         <span class="page-title">支付流水</span>
-        <el-button v-perm="'payment:callback'" type="primary" @click="openCallback">支付回调联调</el-button>
+        <div>
+          <el-button v-perm="'export:data'" :loading="exporting" @click="handleExport">导出</el-button>
+          <el-button v-perm="'payment:callback'" type="primary" @click="openCallback">支付回调联调</el-button>
+        </div>
       </div>
 
       <el-table v-loading="loading" :data="list" border stripe>
@@ -87,6 +90,7 @@ import { ElMessage } from 'element-plus'
 import { useTable } from '@/composables/useTable'
 import { paymentCallback, paymentList } from '@/api/fee'
 import { useDict } from '@/utils/dict'
+import { exportCsv } from '@/utils/download'
 import { fmtMoney, fmtTime } from '@/utils/format'
 
 const { label, options } = useDict('pay_channel')
@@ -98,6 +102,16 @@ const { list, total, loading, query, load, search, reset, handleSizeChange, hand
 )
 
 const formRef = ref()
+const exporting = ref(false)
+
+async function handleExport() {
+  exporting.value = true
+  try {
+    await exportCsv('payment', { orderNo: query.orderNo, channel: query.channel }, '支付流水')
+  } finally {
+    exporting.value = false
+  }
+}
 const dialog = reactive({ visible: false, saving: false })
 const form = reactive({})
 

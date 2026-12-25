@@ -4,7 +4,6 @@ import com.backend.backend_system.dto.PaymentCallbackRequest;
 import com.backend.backend_system.entity.VehicleAccessRecord;
 import com.backend.backend_system.mapper.DeviceMapper;
 import com.backend.backend_system.mapper.ParkingSpaceMapper;
-import com.backend.backend_system.mapper.VehicleAccessRecordMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -19,7 +18,7 @@ import java.util.Map;
 public class OpenApiService {
 
     private final DeviceMapper deviceMapper;
-    private final VehicleAccessRecordMapper accessRecordMapper;
+    private final AccessRecordService accessRecordService;
     private final ParkingSpaceMapper spaceMapper;
     private final NavigationService navigationService;
     private final PaymentService paymentService;
@@ -29,10 +28,8 @@ public class OpenApiService {
     }
 
     public void reportAccess(VehicleAccessRecord record) {
-        if (record.getPassTime() == null) {
-            record.setPassTime(LocalDateTime.now());
-        }
-        accessRecordMapper.insert(record);
+        // 写入进出记录，并由 AccessRecordService 自动建单/结算
+        accessRecordService.report(record);
     }
 
     public void reportSpaceStatus(Long spaceId, String status, String occupiedPlate) {

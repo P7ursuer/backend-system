@@ -22,4 +22,8 @@ public class SpaceReservation {
     private LocalDateTime createdAt;
     private LocalDateTime expiresAt;
     private LocalDateTime arrivedAt;
+    /** App 确认入场生成的进出记录 */
+    private Long entryRecordId;
+    private String entryPlateNo;
+    private LocalDateTime entryTime;
 }

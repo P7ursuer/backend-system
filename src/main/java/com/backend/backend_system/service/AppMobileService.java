@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
@@ -48,10 +49,16 @@ public class AppMobileService {
     private final ParkingLotMapper lotMapper;
     private final ParkingAreaMapper areaMapper;
     private final ParkingSpaceMapper spaceMapper;
+    private final ParkingOrderMapper orderMapper;
     private final SmsCodeService smsCodeService;
     private final ReservationReleaseService releaseService;
+    private final PaymentService paymentService;
+    private final AccessRecordService accessRecordService;
     private final PasswordEncoder passwordEncoder;
     private final CaptchaService captchaService;
+
+    /** App 端可用的在线支付渠道 */
+    private static final Set<String> APP_PAY_CHANNELS = Set.of("WECHAT", "ALIPAY");
 
     // ---------------------------------------------------------------- 登录鉴权
 
@@ -335,6 +342,78 @@ public class AppMobileService {
         return toReservationDto(reservation);
     }
 
+    /**
+     * 确认入场：车主到达预约车位后确认，写入一条人工进出记录（IN）并自动生成停车订单。
+     * 同一预约只生成一次记录；该车牌在本车场已有未出场订单时直接复用，不重复写入场记录。
+     */
+    @Transactional
+    public AppEntryResult enterParking(String authorization, String reservationId, String plateNo) {
+        AppUser user = requireUser(authorization);
+        String plate = normalizePlate(plateNo);
+        SpaceReservation reservation = reservationMapper.findById(reservationId);
+        if (reservation == null) {
+            throw new AppApiException(404, "预约不存在", "RESERVATION_NOT_FOUND");
+        }
+        if (!Objects.equals(reservation.getUserId(), user.getId())) {
+            throw new AppApiException(403, "无权操作该预约", "FORBIDDEN");
+        }
+        if ("CANCELLED".equals(reservation.getStatus()) || "EXPIRED".equals(reservation.getStatus())) {
+            throw new AppApiException(409, "该预约已结束，无法确认入场", "RESERVATION_STATE");
+        }
+        if (reservation.getLotId() == null) {
+            throw new AppApiException(409, "预约缺少车场信息，无法确认入场", "LOT_MISSING");
+        }
+
+        if (reservation.getEntryRecordId() != null) {
+            // 已确认过入场，直接返回当时的订单，保证重复点击不会重复建单
+            ParkingOrder open = orderMapper.findOpenByPlateAndLot(
+                    reservation.getEntryPlateNo(), reservation.getLotId());
+            return toEntryResult(reservation, open);
+        }
+
+        ParkingOrder order = orderMapper.findOpenByPlateAndLot(plate, reservation.getLotId());
+        Long recordId = null;
+        if (order == null) {
+            VehicleAccessRecord record = new VehicleAccessRecord();
+            record.setLotId(reservation.getLotId());
+            record.setPlateNo(plate);
+            record.setRecognizePlate(plate);
+            record.setEntranceExit("IN");
+            record.setPassTime(LocalDateTime.now());
+            record.setIsManual(1);
+            accessRecordService.report(record);
+            recordId = record.getId();
+            order = orderMapper.findOpenByPlateAndLot(plate, reservation.getLotId());
+        }
+
+        reservationMapper.markEntered(reservationId, plate, recordId, LocalDateTime.now());
+        spaceMapper.updateStatus(reservation.getSpaceId(), "OCCUPIED", plate);
+        reservation.setStatus("ARRIVED");
+        reservation.setEntryPlateNo(plate);
+        return toEntryResult(reservation, order);
+    }
+
+    private AppEntryResult toEntryResult(SpaceReservation reservation, ParkingOrder order) {
+        ParkingLot lot = reservation.getLotId() == null ? null : lotMapper.findById(reservation.getLotId());
+        String lotCode = lot == null || !StringUtils.hasText(lot.getLotCode())
+                ? (reservation.getLotId() == null ? "" : String.valueOf(reservation.getLotId()))
+                : lot.getLotCode();
+        String lotName = lot == null ? reservation.getLotName() : lot.getLotName();
+        String plate = order == null ? reservation.getEntryPlateNo() : order.getPlateNo();
+        return new AppEntryResult(
+                reservation.getId(),
+                reservation.getStatus(),
+                plate,
+                lotCode,
+                lotName,
+                reservation.getSpaceNo(),
+                order == null ? null : order.getOrderNo(),
+                order == null ? null : order.getPayStatus(),
+                order == null || order.getEntranceTime() == null
+                        ? System.currentTimeMillis()
+                        : toMillis(order.getEntranceTime()));
+    }
+
     private SpaceReservation requireOwnedActiveReservation(AppUser user, String reservationId) {
         releaseService.releaseExpired();
         SpaceReservation reservation = reservationMapper.findById(reservationId);
@@ -348,6 +427,64 @@ public class AppMobileService {
             throw new AppApiException(409, "该预约已结束，无法操作", "RESERVATION_STATE");
         }
         return reservation;
+    }
+
+    // ---------------------------------------------------------------- 订单与缴费
+
+    /** 按车牌查询最近订单，供 App 缴费页展示 */
+    public Map<String, Object> orders(String plateNo) {
+        String plate = normalizePlate(plateNo);
+        List<AppOrderDto> orders = orderMapper.selectRecentByPlate(plate, 50).stream()
+                .map(this::toOrderDto)
+                .toList();
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("plateNo", plate);
+        data.put("orders", orders);
+        return data;
+    }
+
+    /** App 在线支付：仅支持微信/支付宝，已结算未支付订单可直接收款 */
+    public AppOrderDto payOrder(String orderNo, String channel) {
+        String payChannel = StringUtils.hasText(channel) ? channel.trim().toUpperCase() : "WECHAT";
+        if (!APP_PAY_CHANNELS.contains(payChannel)) {
+            throw new AppApiException(400, "不支持的支付渠道", "INVALID_PAY_CHANNEL");
+        }
+        if (!StringUtils.hasText(orderNo)) {
+            throw new AppApiException(400, "订单号不能为空", "ORDER_NO_REQUIRED");
+        }
+        return toOrderDto(paymentService.pay(orderNo, payChannel));
+    }
+
+    private AppOrderDto toOrderDto(ParkingOrder order) {
+        ParkingLot lot = order.getLotId() == null ? null : lotMapper.findById(order.getLotId());
+        String lotCode = lot == null || !StringUtils.hasText(lot.getLotCode())
+                ? (order.getLotId() == null ? "" : String.valueOf(order.getLotId()))
+                : lot.getLotCode();
+        return new AppOrderDto(
+                order.getOrderNo(),
+                lotCode,
+                lot == null ? null : lot.getLotName(),
+                order.getPlateNo(),
+                toMillis(order.getEntranceTime()),
+                order.getExitTime() == null ? null : toMillis(order.getExitTime()),
+                order.getParkingMinutes() == null ? 0 : order.getParkingMinutes(),
+                order.getFeeAmount(),
+                order.getPayAmount(),
+                order.getPayStatus(),
+                order.getPayChannel(),
+                order.getPayTime() == null ? null : toMillis(order.getPayTime()),
+                order.getExitTime() != null);
+    }
+
+    private String normalizePlate(String plateNo) {
+        if (!StringUtils.hasText(plateNo)) {
+            throw new AppApiException(400, "请输入车牌号", "PLATE_REQUIRED");
+        }
+        String plate = plateNo.replaceAll("\\s+", "").toUpperCase();
+        if (plate.length() < 4 || plate.length() > 12) {
+            throw new AppApiException(400, "请输入正确的车牌号", "INVALID_PLATE");
+        }
+        return plate;
     }
 
     // ---------------------------------------------------------------- 转换工具

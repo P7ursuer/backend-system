@@ -134,4 +134,32 @@ public class AppMobileController {
             @PathVariable String id) {
         return appMobileService.arrive(authorization, id);
     }
+
+    /**
+     * 确认入场：车主到达预约车位后提交车牌，后台写入一条人工进出记录（IN）并自动生成停车订单。
+     * 同一预约重复提交不会重复写入场记录。
+     */
+    @PostMapping("/reservations/{id}/entry")
+    public AppEntryResult entry(
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @PathVariable String id,
+            @RequestBody(required = false) Map<String, String> body) {
+        String plateNo = body == null ? null : body.get("plateNo");
+        return appMobileService.enterParking(authorization, id, plateNo);
+    }
+
+    /** 停车缴费：按车牌查询最近订单 */
+    @GetMapping("/orders")
+    public Map<String, Object> orders(@RequestParam String plateNo) {
+        return appMobileService.orders(plateNo);
+    }
+
+    /** 停车缴费：在线支付已结算订单 */
+    @PostMapping("/orders/{orderNo}/pay")
+    public AppOrderDto pay(
+            @PathVariable String orderNo,
+            @RequestBody(required = false) Map<String, String> body) {
+        String channel = body == null ? null : body.get("channel");
+        return appMobileService.payOrder(orderNo, channel);
+    }
 }

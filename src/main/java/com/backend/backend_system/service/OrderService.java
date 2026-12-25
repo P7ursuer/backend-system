@@ -6,16 +6,22 @@ import com.backend.backend_system.common.result.PageResult;
 import com.backend.backend_system.dto.OrderCreateRequest;
 import com.backend.backend_system.entity.FeeRule;
 import com.backend.backend_system.entity.ParkingOrder;
+import com.backend.backend_system.entity.ParkingSpace;
 import com.backend.backend_system.entity.Vehicle;
+import com.backend.backend_system.entity.VehicleAccessRecord;
 import com.backend.backend_system.mapper.FeeRuleMapper;
 import com.backend.backend_system.mapper.ParkingOrderMapper;
+import com.backend.backend_system.mapper.ParkingSpaceMapper;
 import com.backend.backend_system.mapper.VehicleMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -25,10 +31,15 @@ public class OrderService {
     private final ParkingOrderMapper orderMapper;
     private final FeeRuleMapper feeRuleMapper;
     private final VehicleMapper vehicleMapper;
+    private final MonthlyCardService monthlyCardService;
+    private final ParkingSpaceMapper parkingSpaceMapper;
+    private final DataScopeService dataScopeService;
 
     public PageResult<ParkingOrder> page(String plateNo, String payStatus, Long lotId, PageQuery pageQuery) {
-        return PageResult.of(orderMapper.count(plateNo, payStatus, lotId),
-                orderMapper.selectPage(plateNo, payStatus, lotId, pageQuery.getOffset(), pageQuery.getLimit()));
+        java.util.List<Long> lotIds = dataScopeService.lotIds();
+        return PageResult.of(orderMapper.count(plateNo, payStatus, lotId, lotIds),
+                orderMapper.selectPage(plateNo, payStatus, lotId, lotIds,
+                        pageQuery.getOffset(), pageQuery.getLimit()));
     }
 
     public ParkingOrder detail(Long id) {
@@ -88,6 +99,107 @@ public class OrderService {
         String remark = request.getRemark() == null ? "人工补录" : request.getRemark() + "(人工补录)";
         request.setRemark(remark);
         return create(request);
+    }
+
+    /**
+     * 场端进场：为该车牌在对应车场生成待结算订单。
+     * 同一车牌同一车场已有未出场订单时不重复建单，避免设备重复上报。
+     */
+    @Transactional
+    public ParkingOrder createOnEntrance(VehicleAccessRecord record) {
+        if (record == null || record.getLotId() == null || !StringUtils.hasText(record.getPlateNo())) {
+            return null;
+        }
+        String plateNo = normalizePlate(record.getPlateNo());
+        ParkingOrder open = orderMapper.findOpenByPlateAndLot(plateNo, record.getLotId());
+        if (open != null) {
+            return open;
+        }
+
+        ParkingOrder order = new ParkingOrder();
+        order.setOrderNo(generateOrderNo());
+        order.setLotId(record.getLotId());
+        order.setPlateNo(plateNo);
+        Vehicle vehicle = vehicleMapper.findByPlate(plateNo);
+        if (vehicle != null) {
+            order.setVehicleId(vehicle.getId());
+        }
+        order.setEntranceTime(record.getPassTime() == null ? LocalDateTime.now() : record.getPassTime());
+        order.setParkingMinutes(0);
+        order.setFeeAmount(BigDecimal.ZERO);
+        order.setDiscountAmount(BigDecimal.ZERO);
+        order.setPayAmount(BigDecimal.ZERO);
+        order.setPayStatus("UNPAID");
+        order.setEntranceRecordId(record.getId());
+        order.setRemark("场端进场自动生成");
+        orderMapper.insert(order);
+        return order;
+    }
+
+    /**
+     * 场端出场：按进场时间结算订单；月卡与免费时长内自动完成支付。
+     * 无入场订单时不自动补建，交由「异常处理 / 人工补录」流程处理。
+     */
+    @Transactional
+    public ParkingOrder settleOnExit(VehicleAccessRecord record) {
+        if (record == null || record.getLotId() == null || !StringUtils.hasText(record.getPlateNo())) {
+            return null;
+        }
+        String plateNo = normalizePlate(record.getPlateNo());
+        ParkingOrder order = orderMapper.findOpenByPlateAndLot(plateNo, record.getLotId());
+        if (order == null) {
+            return null;
+        }
+
+        LocalDateTime exitTime = record.getPassTime() == null ? LocalDateTime.now() : record.getPassTime();
+        LocalDateTime entranceTime = order.getEntranceTime() == null ? exitTime : order.getEntranceTime();
+        if (exitTime.isBefore(entranceTime)) {
+            exitTime = entranceTime;
+        }
+        long minutes = (long) Math.ceil(Duration.between(entranceTime, exitTime).toSeconds() / 60.0);
+
+        boolean monthly = monthlyCardService.covers(plateNo, record.getLotId());
+        FeeRule rule = monthly ? null : feeRuleMapper.findByLotAndCategory(record.getLotId(), "TEMP");
+        BigDecimal fee = monthly || rule == null ? BigDecimal.ZERO : calculateFee(rule, minutes);
+
+        order.setExitTime(exitTime);
+        order.setParkingMinutes((int) minutes);
+        order.setFeeAmount(fee);
+        order.setDiscountAmount(BigDecimal.ZERO);
+        order.setPayAmount(fee);
+        order.setExitDeviceId(record.getDeviceId());
+
+        if (monthly) {
+            order.setPayStatus("PAID");
+            order.setPayChannel("MONTHLY");
+            order.setPayTime(exitTime);
+            order.setRemark("月卡有效期内自动放行");
+        } else if (fee.compareTo(BigDecimal.ZERO) <= 0) {
+            order.setPayStatus("PAID");
+            order.setPayChannel(null);
+            order.setPayTime(exitTime);
+            order.setRemark(rule == null ? "未配置计费规则，按免费放行" : "免费时长内出场");
+        } else {
+            order.setPayStatus("UNPAID");
+            order.setPayChannel(null);
+            order.setPayTime(null);
+            order.setRemark("场端出场自动结算，待支付");
+        }
+        orderMapper.updateSettled(order);
+        releaseSpace(plateNo, record.getLotId());
+        return order;
+    }
+
+    /** 出场后释放该车牌占用的车位 */
+    private void releaseSpace(String plateNo, Long lotId) {
+        ParkingSpace space = parkingSpaceMapper.selectByOccupiedPlate(plateNo);
+        if (space != null && Objects.equals(space.getLotId(), lotId) && "OCCUPIED".equals(space.getStatus())) {
+            parkingSpaceMapper.updateStatus(space.getId(), "FREE", null);
+        }
+    }
+
+    private String normalizePlate(String plateNo) {
+        return plateNo.replaceAll("\\s+", "").toUpperCase();
     }
 
     private String generateOrderNo() {
