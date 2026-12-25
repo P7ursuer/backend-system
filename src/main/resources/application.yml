@@ -3,7 +3,7 @@ spring:
     name: parking-lot-backend
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://localhost:3308/parking_lot?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    url: jdbc:mysql://localhost:3306/parking_lot?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
     username: root
     password: 123456
   sql:
@@ -49,6 +49,22 @@ app:
     hold-minutes: 30
   # 楼层平面图等上传文件的本地目录，通过 /files/** 访问
   upload-dir: uploads
+
+# 开放接口（场端设备 / 第三方系统）签名校验
+open:
+  api:
+    signature:
+      # 关闭后 /api/open/** 将重新裸奔，仅建议本地临时排查时关闭
+      enabled: true
+    # 生产环境请替换为足够长的随机密钥，且与设备端保持一致
+    secret: parking-open-api-dev-secret-change-me
+    # 时间戳容忍窗口（秒），超出即判定为过期请求
+    tolerance-seconds: 300
+
+# 在线支付沙箱：演示环境由服务端直接置为已支付；生产必须关闭，只允许渠道回调确认
+payment:
+  sandbox:
+    enabled: true
 
 # 月租卡续费与到期提醒
 monthly:
