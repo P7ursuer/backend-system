@@ -135,7 +135,10 @@ INSERT INTO sys_menu (id, parent_id, menu_name, menu_type, path, component, perm
 (144, 143, '强制取消', 'F', NULL, NULL, 'reservation:forceCancel', NULL, 1, 0, 0),
 (145, 141, '车主列表', 'F', NULL, NULL, 'appUser:list', NULL, 0, 0, 0),
 (146, 143, '预约列表', 'F', NULL, NULL, 'reservation:list', NULL, 0, 0, 0),
-(148, 85, '数据导出', 'F', NULL, NULL, 'export:data', NULL, 5, 0, 0);
+(148, 85, '数据导出', 'F', NULL, NULL, 'export:data', NULL, 5, 0, 0),
+-- 发票管理（后台处置 App 开票申请）
+(151, 80, '发票管理', 'C', '/fee/invoice', 'fee/invoice/index', 'invoice:list', 'ticket', 5, 0, 0),
+(152, 151, '开票处理', 'F', NULL, NULL, 'invoice:issue', NULL, 1, 0, 0);
 
 -- 运营管理员角色菜单（停车资源、设备、车辆、计费、导航、异常、看板）
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES
@@ -149,7 +152,9 @@ INSERT INTO sys_role_menu (role_id, menu_id) VALUES
 -- 导航配置（发布权限仅超级管理员）
 (2,130),(2,131),(2,132),(2,133),(2,135),(2,136),(2,137),
 -- 运营中心
-(2,140),(2,141),(2,142),(2,143),(2,144),(2,145),(2,146);
+(2,140),(2,141),(2,142),(2,143),(2,144),(2,145),(2,146),
+-- 发票管理
+(2,151),(2,152);
 
 -- 超级管理员拥有全部菜单
 INSERT INTO sys_role_menu (role_id, menu_id)
