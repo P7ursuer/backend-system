@@ -558,7 +558,12 @@ public class AppMobileService {
     public AppMonthlyCardDto openMonthlyCard(String authorization, String plateNo, String cardType) {
         AppUser user = requireUser(authorization);
         String plate = normalizePlate(plateNo);
-        bindOrVerifyPlate(user, plate);
+        // 开卡只允许选择已绑定车辆：仅做归属校验，不自动绑定，避免开卡产生“车辆变自己的车”的副作用
+        AppUserVehicle binding = appUserVehicleMapper.findByPlate(plate);
+        if (binding == null || !Objects.equals(binding.getUserId(), user.getId())) {
+            throw new AppApiException(403, "该车牌未绑定当前账号，请先在“我的车辆”添加", "PLATE_NOT_BOUND",
+                    ResultCode.NO_PERMISSION.getCode());
+        }
         if (!paymentService.isSandboxEnabled()) {
             throw new AppApiException(409, "在线支付通道未开通，请到人工窗口办理月卡", "PAY_CHANNEL_DISABLED");
         }
