@@ -1,1 +1,0 @@
-import{t as u}from"./lot-sY2YBeUb.js";import{g as a}from"./index-B8-j0mI4.js";const o=a([]);let l=null;function s(){l||(l=u().then(t=>{o.value=t||[]}).catch(()=>{l=null}));function e(t){var n;return((n=o.value.find(r=>r.id===t))==null?void 0:n.lotName)||"-"}return{lots:o,lotName:e}}export{s as u};
