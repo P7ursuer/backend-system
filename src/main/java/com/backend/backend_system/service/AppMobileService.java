@@ -808,6 +808,9 @@ public class AppMobileService {
         AppUser user = requireUser(authorization);
         Map<String, String> payload = body == null ? Map.of() : body;
         ParkingOrder order = requireOwnedOrder(user, payload.get("orderNo"));
+        if ("REFUNDED".equals(order.getPayStatus())) {
+            throw new AppApiException(409, "订单已退款，不能申请开票", "ORDER_REFUNDED");
+        }
         if (!"PAID".equals(order.getPayStatus())) {
             throw new AppApiException(409, "仅已支付订单可申请开票", "ORDER_NOT_PAID");
         }

@@ -25,18 +25,22 @@ public interface InvoiceRequestMapper {
 
     @Select("<script>" +
             "SELECT * FROM invoice_request WHERE 1 = 1" +
+            "<if test='plateNo != null and plateNo != \"\"'> AND plate_no LIKE CONCAT('%', #{plateNo}, '%')</if>" +
             "<if test='status != null and status != \"\"'> AND status = #{status}</if>" +
             " ORDER BY id DESC LIMIT #{offset}, #{limit}" +
             "</script>")
-    List<InvoiceRequest> selectPage(@Param("status") String status, @Param("offset") int offset,
-                                    @Param("limit") int limit);
+    List<InvoiceRequest> selectPage(@Param("plateNo") String plateNo, @Param("status") String status,
+                                    @Param("offset") int offset, @Param("limit") int limit);
 
     @Select("<script>" +
             "SELECT COUNT(*) FROM invoice_request WHERE 1 = 1" +
+            "<if test='plateNo != null and plateNo != \"\"'> AND plate_no LIKE CONCAT('%', #{plateNo}, '%')</if>" +
             "<if test='status != null and status != \"\"'> AND status = #{status}</if>" +
             "</script>")
-    long count(@Param("status") String status);
+    long count(@Param("plateNo") String plateNo, @Param("status") String status);
 
-    @Update("UPDATE invoice_request SET status = #{status}, remark = #{remark} WHERE id = #{id}")
+    /** 仅待开票的申请可变更状态，避免并发下重复开票/驳回 */
+    @Update("UPDATE invoice_request SET status = #{status}, remark = #{remark} " +
+            "WHERE id = #{id} AND status = 'PENDING'")
     int updateStatus(@Param("id") Long id, @Param("status") String status, @Param("remark") String remark);
 }
