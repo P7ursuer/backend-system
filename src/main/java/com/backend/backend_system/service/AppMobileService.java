@@ -491,7 +491,15 @@ public class AppMobileService {
     public Map<String, Object> orders(String authorization, String plateNo) {
         AppUser user = requireUser(authorization);
         String plate = normalizePlate(plateNo);
-        bindOrVerifyPlate(user, plate);
+        // 查询不再自动绑定：未绑定返回 409，由 App 弹窗确认后显式绑定再查询
+        AppUserVehicle binding = appUserVehicleMapper.findByPlate(plate);
+        if (binding == null) {
+            throw new AppApiException(409, "该车牌尚未绑定，确认添加为我的车辆后即可查询", "PLATE_NOT_BOUND");
+        }
+        if (!Objects.equals(binding.getUserId(), user.getId())) {
+            throw new AppApiException(403, "该车牌已绑定其他账号，无法查询", "PLATE_BOUND_OTHER",
+                    ResultCode.NO_PERMISSION.getCode());
+        }
         List<AppOrderDto> orders = orderMapper.selectRecentByPlate(plate, 50).stream()
                 .map(this::toOrderDto)
                 .toList();
@@ -644,7 +652,15 @@ public class AppMobileService {
     public AppCurrentParkingDto currentParking(String authorization, String plateNo) {
         AppUser user = requireUser(authorization);
         String plate = normalizePlate(plateNo);
-        bindOrVerifyPlate(user, plate);
+        // 查询不再自动绑定：未绑定返回 409，由 App 弹窗确认后显式绑定再查询
+        AppUserVehicle binding = appUserVehicleMapper.findByPlate(plate);
+        if (binding == null) {
+            throw new AppApiException(409, "该车牌尚未绑定，确认添加为我的车辆后即可查询", "PLATE_NOT_BOUND");
+        }
+        if (!Objects.equals(binding.getUserId(), user.getId())) {
+            throw new AppApiException(403, "该车牌已绑定其他账号，无法查询", "PLATE_BOUND_OTHER",
+                    ResultCode.NO_PERMISSION.getCode());
+        }
         ParkingOrder order = orderMapper.findRunningByPlate(plate);
         if (order == null) {
             return new AppCurrentParkingDto(false, null, plate, null, null, null, null, null, null,
