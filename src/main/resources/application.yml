@@ -12,6 +12,14 @@ spring:
       schema-locations: classpath:db/schema.sql
       data-locations: classpath:db/data.sql
       encoding: UTF-8
+  # 数据库版本管理：空库自动执行 V1 建表+初始数据；已有库首次启动记录 baseline=12 并跳过历史脚本
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    baseline-version: 12
+    baseline-description: baseline existing schema
+    validate-on-migrate: true
 
 mybatis:
   configuration:
